@@ -5,12 +5,8 @@
 - The brand's shipping and tax on its invoice to the store are absorbed by the store. They are recorded on each
   pickup for reference only.
 - A volume discount's minimum counts every frame on the whole brand PO.
-
-## Open: please confirm
-
-- **Price-correction credit notes:** built so a store paid a % of profit shares in the correction (a $10 credit at 50%
-  lowers its payout by $5). Stores on % of list cost or a flat fee are not affected. Change in
-  `ov_create_credit_note` if the owner decides Oasys Vision absorbs the whole correction.
+- A price-correction credit note lowers the payout of a store paid a % of profit (a $10 credit at 50% lowers its
+  payout by $5). Stores on % of list cost or a flat fee are not affected.
 
 ## Assumptions kept from the plan
 
