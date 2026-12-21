@@ -1,0 +1,46 @@
+export function date(value: string | null | undefined): string {
+  if (!value) return "";
+  const [y, m, d] = value.slice(0, 10).split("-");
+  return `${m}/${d}/${y}`;
+}
+
+export function today(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export const STATUS_LABELS: Record<string, string> = {
+  new: "New",
+  partially_received: "Partially received",
+  closed: "Fully received and closed",
+  issued: "Issued",
+  partially_paid: "Partially paid",
+  paid: "Paid",
+  profit_pct: "% of profit",
+  list_cost_pct: "% of list cost",
+  flat_per_frame: "Flat fee per frame",
+  store_account: "Store account",
+  volume: "Volume",
+  collection: "Collection",
+  promotion: "Promotion",
+  cancelled: "Cancelled",
+  closed_short: "Closed short",
+  return: "Return",
+  defect: "Defect",
+  unsold: "Unsold",
+  price_correction: "Price correction",
+  other: "Other",
+  ach: "ACH",
+  card: "Card",
+  check: "Check",
+  wire: "Wire",
+  owner: "Owner",
+  partner: "Partner",
+  staff: "Staff",
+  store_viewer: "Store viewer",
+  pending: "No access yet",
+};
+
+export function label(value: string | null | undefined): string {
+  if (!value) return "";
+  return STATUS_LABELS[value] ?? value;
+}

@@ -284,3 +284,17 @@ select s.id as store_id, s.name as store,
 
 grant select on all tables in schema public to authenticated;
 revoke all on public.number_sequences from authenticated;
+
+-- Unpaid invoices by customer and age (not yet due, 1-30, 31-60, 61-90, 90+ days late), plus totals.
+create or replace function public.ov_aging_summary()
+returns table (customer_id uuid, customer text, bucket text, balance text)
+language sql stable security invoker set search_path = public as $$
+  with open as (
+    select customer_id, customer, aging_bucket, balance::numeric as bal
+      from public.v_invoices where aging_bucket <> 'paid'
+  )
+  select customer_id, customer, aging_bucket, sum(bal)::text from open group by customer_id, customer, aging_bucket
+  union all
+  select null, 'Total', aging_bucket, sum(bal)::text from open group by aging_bucket
+$$;
+grant execute on function public.ov_aging_summary() to authenticated;
