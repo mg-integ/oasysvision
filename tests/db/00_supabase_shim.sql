@@ -9,6 +9,8 @@ begin
     create role authenticator login noinherit;
   end if;
 end $$;
+-- Test-only password so the API-role tests can log in over TCP (CI).
+alter role authenticator password 'authenticator';
 grant anon, authenticated, service_role to authenticator;
 
 create schema if not exists auth;

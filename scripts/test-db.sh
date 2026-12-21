@@ -20,9 +20,9 @@ echo "seed: supabase/seed.sql"
 status=0
 for f in tests/db/*.test.sql; do
   echo "== $f"
-  user="$PGUSER"
-  case "$f" in *api*) user=authenticator ;; esac
-  if ! "${PSQL[@]}" -U "$user" -d "$DB" -f "$f" 2>&1 | sed 's/^psql:[^ ]* NOTICE:  /  /'; then
+  user="$PGUSER"; pass="${PGPASSWORD:-}"
+  case "$f" in *api*) user=authenticator; pass=authenticator ;; esac
+  if ! PGPASSWORD="$pass" "${PSQL[@]}" -U "$user" -d "$DB" -f "$f" 2>&1 | sed 's/^psql:[^ ]* NOTICE:  /  /'; then
     status=1
   fi
 done

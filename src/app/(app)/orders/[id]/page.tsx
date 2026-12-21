@@ -19,7 +19,8 @@ type Line = {
   partner_pct: string;
   frames: { model: string; color: string | null; size: string | null; brand_id: string; brands: { name: string } | null } | null;
   stores: { name: string } | null;
-  brand_po_lines: { brand_po_id: string; qty_received: number; brand_pos: { our_po_number: string } | null }[];
+  // One customer PO line has at most one brand PO line.
+  brand_po_lines: { brand_po_id: string; qty_received: number; brand_pos: { our_po_number: string } | null } | null;
 };
 
 export default async function OrderPage({ params, searchParams }: PageProps<"/orders/[id]">) {
@@ -45,7 +46,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
   const lines = (linesRaw ?? []) as unknown as Line[];
 
   // Lines not yet on a brand PO, grouped by store and brand: one brand PO each.
-  const open = lines.filter((l) => l.brand_po_lines.length === 0);
+  const open = lines.filter((l) => !l.brand_po_lines);
   const groups = new Map<string, { storeId: string; brandId: string; store: string; brand: string; lines: Line[] }>();
   for (const l of open) {
     const key = `${l.store_id}|${l.frames?.brand_id}`;
@@ -95,8 +96,8 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
                   Owner {pct(l.owner_pct)} / Partner {pct(l.partner_pct)}
                 </td>
                 <td>
-                  {l.brand_po_lines[0] ? (
-                    <Link href={`/brand-pos/${l.brand_po_lines[0].brand_po_id}`}>{l.brand_po_lines[0].brand_pos?.our_po_number}</Link>
+                  {l.brand_po_lines ? (
+                    <Link href={`/brand-pos/${l.brand_po_lines.brand_po_id}`}>{l.brand_po_lines.brand_pos?.our_po_number}</Link>
                   ) : (
                     <span className="badge warn">Not placed</span>
                   )}
