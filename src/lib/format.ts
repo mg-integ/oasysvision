@@ -10,8 +10,15 @@ export function today(): string {
 
 export const STATUS_LABELS: Record<string, string> = {
   new: "New",
-  partially_received: "Partially received",
-  closed: "Fully received and closed",
+  submitted: "Submitted",
+  partially_shipped: "Partially shipped",
+  shipped: "Shipped",
+  closed: "Closed",
+  in_stock: "In stock",
+  backordered: "Backordered",
+  discontinued: "Discontinued",
+  pct: "Percent",
+  per_frame: "Dollars per frame",
   issued: "Issued",
   partially_paid: "Partially paid",
   paid: "Paid",
@@ -43,4 +50,10 @@ export const STATUS_LABELS: Record<string, string> = {
 export function label(value: string | null | undefined): string {
   if (!value) return "";
   return STATUS_LABELS[value] ?? value;
+}
+
+/** Line statuses: "pending" here means not confirmed by the brand yet (for a user it means no access yet). */
+export function lineLabel(value: string | null | undefined): string {
+  if (value === "pending") return "Not confirmed";
+  return label(value);
 }

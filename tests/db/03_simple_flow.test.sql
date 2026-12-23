@@ -108,6 +108,16 @@ begin
   perform test.eq('the store''s own rule is not changed by a PO edit',
     (select brand_discount_pct from public.store_brand_accounts where id = (fx->>'acct')::uuid), 20.0000::numeric);
 
+  update public.customers set import_columns = '{"expected_price": "PRICE"}' where id = (fx->>'customer')::uuid;
+  update public.customer_po_lines set source_row = source_row || '{"PRICE": "$85.00"}' where id = (select customer_po_line_id from public.brand_po_lines where id = l_peahi);
+  perform test.eq('price check: $100 gives cost $80, customer $85 before profit, $89.25 after; matches the customer''s $85',
+    (select our_cost || ' ' || customer_before_profit || ' ' || customer_price || ' ' || expected_differs || ' ' || cost_differs
+       from public.ov_preview_prices(bpo, jsonb_build_array(jsonb_build_object('brand_po_line_id', l_peahi, 'list_cost', '100.00', 'invoice_net', '80.00')))),
+    '80.00 85.00 89.25 false false');
+  perform test.eq('price check flags a brand charge that is not our discount',
+    (select cost_differs from public.ov_preview_prices(bpo, jsonb_build_array(jsonb_build_object('brand_po_line_id', l_peahi, 'list_cost', '100', 'invoice_net', '82.00')))), true);
+  perform test.eq('price check flags a customer price that differs',
+    (select expected_differs from public.ov_preview_prices(bpo, jsonb_build_array(jsonb_build_object('brand_po_line_id', l_peahi, 'list_cost', '101')))), true);
   perform test.raises('every received item needs the brand invoice price',
     format('select public.ov_receive_and_ship(%L, %L, %L, null, null, null, null, %L)', bpo, '2026-12-28', 'MJ-1',
       jsonb_build_array(jsonb_build_object('brand_po_line_id', l_peahi, 'quantity', 4))), 'brand invoice price');
@@ -144,6 +154,7 @@ begin
 
   rec := public.ov_receive_and_ship(bpo, '2027-01-05', 'MJ-2', null, null, null, null,
     jsonb_build_array(jsonb_build_object('brand_po_line_id', l_peahi, 'quantity', 6, 'list_cost', '100.00')));
+  perform test.eq('second shipment invoiced separately', (select count(*) from public.customer_invoices where customer_po_id = cpo), 1::bigint);
   perform test.eq('everything shipped or discontinued: Shipped', (select status from public.brand_pos where id = bpo), 'shipped'::public.brand_po_status);
 end $$;
 rollback;
@@ -161,5 +172,25 @@ begin
   perform test.eq('$150, no customer discount, + $3 a frame = $153.00',
     (select unit_price from public.customer_invoice_lines where invoice_id = inv), 153.00::numeric);
   perform test.eq('profit = 2 x ($153 - $135) = $36.00', (select profit from public.profit_lines where invoice_id = inv), 36.00::numeric);
+end $$;
+rollback;
+
+-- The brand invoice's own net amount is our cost (its discount can differ by line, and it rounds per line).
+begin;
+do $$
+declare fx jsonb := test.flow_fixture(); cpo uuid; bpo uuid; l uuid; rec uuid; inv uuid; pl public.profit_lines;
+begin
+  cpo := test.flow_import(fx, 'EZ-5');
+  select id into bpo from public.brand_pos where customer_po_id = cpo and brand_id = (fx->>'brand')::uuid;
+  select bl.id into l from public.brand_po_lines bl join public.frames f on f.id = bl.frame_id where bl.brand_po_id = bpo and f.model = 'Red Sands';
+  rec := public.ov_receive_and_ship(bpo, '2026-12-28', 'MJ-9', null, null, null, null,
+    jsonb_build_array(jsonb_build_object('brand_po_line_id', l, 'quantity', 3, 'list_cost', '180.00', 'net_amount', '405.00', 'backordered', true, 'codes', jsonb_build_array('zx12-34', 'SS0012-001'))));
+  perform test.eq('the brand''s codes are remembered on the frame', (select brand_codes from public.v_brand_po_lines where id = l), array['SS0012-001', 'ZX12-34']);
+  perform test.eq('the invoice says the rest is on back order', (select line_status from public.brand_po_lines where id = l), 'backordered'::public.line_status);
+  inv := public.ov_create_invoice(rec, '2026-12-28', 0, null);
+  select * into pl from public.profit_lines where invoice_id = inv;
+  perform test.eq('our cost is the invoice''s net $405.00, not 3 x $180.00 less 20%', pl.store_cost, 405.00::numeric);
+  perform test.eq('customer pays 3 x ($180.00 less 15%, +5%) = 3 x $160.65 = $481.95', pl.revenue, 481.95::numeric);
+  perform test.eq('profit $76.95', pl.profit, 76.95::numeric);
 end $$;
 rollback;

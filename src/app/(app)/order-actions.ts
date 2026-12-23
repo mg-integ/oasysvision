@@ -133,7 +133,7 @@ export async function receive(form: FormData) {
     p_lines: lines,
   });
   if (error) back(here, dbMessage(error));
-  redirect(`/receivings/${data}?ok=${encodeURIComponent("Pickup recorded. Mark it shipped, then invoice it.")}`);
+  redirect(`/receivings/${data}?ok=${encodeURIComponent("Received. Mark it shipped, then invoice it.")}`);
 }
 
 export async function closeBackOrder(form: FormData) {

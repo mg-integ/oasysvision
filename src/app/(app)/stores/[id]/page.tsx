@@ -1,34 +1,39 @@
 import { notFound } from "next/navigation";
 import { Flash } from "@/components/flash";
-import { EndTermsForm, TermDates } from "@/components/terms";
-import { Empty, PageHead } from "@/components/ui";
+import { TermDates } from "@/components/terms";
+import { Empty, PageHead, todayISO } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
-import { label } from "@/lib/format";
+import { date, label } from "@/lib/format";
 import { money, pct } from "@/lib/money";
-import { addBrandAccount, addPayoutTerms, addRebateShare, saveStore } from "../../record-actions";
+import { saveAccountRules, setStoreShare } from "../../flow-actions";
+import { addBrandAccount, saveStore } from "../../record-actions";
+import { ColumnRules } from "./column-rules";
 
 export default async function StorePage({ params, searchParams }: PageProps<"/stores/[id]">) {
   const { id } = await params;
   const here = `/stores/${id}`;
   const supabase = await createClient();
-  const [{ data: store }, { data: accounts }, { data: brands }, { data: payouts }, { data: shares }, { data: balance }] =
+  const [{ data: store }, { data: accounts }, { data: brands }, { data: payouts }, { data: recent }, { data: balance }] =
     await Promise.all([
       supabase.from("stores").select("*").eq("id", id).single(),
-      supabase.from("store_brand_accounts").select("id, account_number, notes, brands(name)").eq("store_id", id),
+      supabase
+        .from("store_brand_accounts")
+        .select("id, account_number, notes, brand_discount_pct::text, customer_discount_pct::text, po_columns, po_file_type, brands(name)")
+        .eq("store_id", id),
       supabase.from("brands").select("id, name").order("name"),
       supabase
         .from("store_payout_terms")
         .select("id, method, rate_pct::text, flat_amount::text, starts_on, ends_on, note")
         .eq("store_id", id)
         .order("starts_on", { ascending: false }),
-      supabase
-        .from("store_rebate_share_terms")
-        .select("id, share_pct::text, starts_on, ends_on, note")
-        .eq("store_id", id)
-        .order("starts_on", { ascending: false }),
+      supabase.from("customer_pos").select("source_headers").eq("store_id", id).not("source_headers", "is", null).order("created_at", { ascending: false }).limit(20),
       supabase.from("v_store_balances").select("*").eq("store_id", id).maybeSingle(),
     ]);
   if (!store) notFound();
+  const today = todayISO();
+  const current = (payouts ?? []).find((t) => t.starts_on <= today && (!t.ends_on || t.ends_on >= today)) ?? null;
+  // Column names seen in this store's uploaded customer POs.
+  const knownHeaders = [...new Set((recent ?? []).flatMap((r) => (r.source_headers as string[] | null) ?? []))];
 
   return (
     <>
@@ -43,176 +48,125 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
       />
       <Flash searchParams={searchParams} />
 
-      <div className="grid2">
-        <div className="card">
-          <h2 style={{ marginTop: 0 }}>Payout terms</h2>
-          <p className="note">
-            The terms in force on the customer PO date are saved on each order. Changing them never changes past orders.
-          </p>
-          {payouts?.length ? (
-            <table>
-              <tbody>
-                {payouts.map((t) => (
-                  <tr key={t.id}>
-                    <td>
-                      <strong>{t.method === "flat_per_frame" ? money(t.flat_amount) : pct(t.rate_pct)}</strong> {label(t.method)}
-                      {t.note && <div className="note">{t.note}</div>}
-                    </td>
-                    <td>
-                      <TermDates startsOn={t.starts_on} endsOn={t.ends_on} />
-                      <div>
-                        <EndTermsForm table="store_payout_terms" id={t.id} back={here} endsOn={t.ends_on} />
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <Empty>No payout terms. Orders can&apos;t use this store until terms are added.</Empty>
-          )}
-          <details>
-            <summary>Add payout terms</summary>
-            <form action={addPayoutTerms} className="form">
-              <input type="hidden" name="store_id" value={id} />
-              <input type="hidden" name="back" value={here} />
-              <div className="row">
-                <label>
-                  Method
-                  <select name="method">
-                    <option value="profit_pct">% of profit</option>
-                    <option value="list_cost_pct">% of brand list cost</option>
-                    <option value="flat_per_frame">Flat fee per frame ($)</option>
-                  </select>
-                </label>
-                <label>
-                  Rate % or fee $
-                  <input name="value" inputMode="decimal" required />
-                </label>
-              </div>
-              <div className="row">
-                <label>
-                  Starts
-                  <input type="date" name="starts_on" required />
-                </label>
-                <label>
-                  Ends (optional)
-                  <input type="date" name="ends_on" />
-                </label>
-              </div>
-              <label>
-                Note
-                <input name="note" />
-              </label>
-              <div>
-                <button>Add terms</button>
-              </div>
-            </form>
-          </details>
-        </div>
-
-        <div className="card">
-          <h2 style={{ marginTop: 0 }}>Rebate share</h2>
-          <p className="note">The store&apos;s % of every brand rebate, whatever its payout method.</p>
-          {shares?.length ? (
-            <table>
-              <tbody>
-                {shares.map((t) => (
-                  <tr key={t.id}>
-                    <td>
-                      <strong>{pct(t.share_pct)}</strong> to the store
-                    </td>
-                    <td>
-                      <TermDates startsOn={t.starts_on} endsOn={t.ends_on} />
-                      <div>
-                        <EndTermsForm table="store_rebate_share_terms" id={t.id} back={here} endsOn={t.ends_on} />
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <Empty>No rebate share yet.</Empty>
-          )}
-          <details>
-            <summary>Add rebate share</summary>
-            <form action={addRebateShare} className="form">
-              <input type="hidden" name="store_id" value={id} />
-              <input type="hidden" name="back" value={here} />
-              <div className="row">
-                <label>
-                  Store share %
-                  <input name="share_pct" inputMode="decimal" required />
-                </label>
-                <label>
-                  Starts
-                  <input type="date" name="starts_on" required />
-                </label>
-                <label>
-                  Ends (optional)
-                  <input type="date" name="ends_on" />
-                </label>
-              </div>
-              <div>
-                <button>Add rebate share</button>
-              </div>
-            </form>
-          </details>
-        </div>
-      </div>
-
       <div className="card">
-        <h2 style={{ marginTop: 0 }}>Brand accounts</h2>
-        <p className="note">Account numbers only. Brand account passwords are never stored here.</p>
-        {accounts?.length ? (
-          <table>
-            <thead>
-              <tr>
-                <th>Brand</th>
-                <th>Account number</th>
-                <th>Notes</th>
-              </tr>
-            </thead>
-            <tbody>
-              {accounts.map((a) => (
-                <tr key={a.id}>
-                  <td>{(a.brands as unknown as { name: string } | null)?.name}</td>
-                  <td>{a.account_number}</td>
-                  <td>{a.notes}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <h2 style={{ marginTop: 0 }}>Profit share</h2>
+        <p className="note">
+          The store&apos;s share of the profit on each order it places; Oasys keeps the rest. Paid once the customer pays. Orders keep
+          the share in force on their PO date.
+        </p>
+        {current?.method === "profit_pct" ? (
+          <p>
+            Now: <strong>{pct(current.rate_pct)}</strong> to {store.name}, since {date(current.starts_on)}.
+          </p>
+        ) : current ? (
+          <p className="warn">Now: {label(current.method)} (older terms). Set a profit share below to switch.</p>
         ) : (
-          <Empty>No brand accounts yet.</Empty>
+          <p className="warn">No profit share yet. Orders can&apos;t use this store until one is set.</p>
         )}
-        <form action={addBrandAccount} className="row" style={{ marginTop: 12 }}>
+        <form action={setStoreShare} className="row">
           <input type="hidden" name="store_id" value={id} />
-          <input type="hidden" name="back" value={here} />
           <label>
-            Brand
-            <select name="brand_id" required>
-              {brands?.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
+            Store&apos;s share of the profit %
+            <input name="share_pct" inputMode="decimal" defaultValue={current?.method === "profit_pct" ? Number(current.rate_pct).toString() : "50"} required />
           </label>
           <label>
-            Account number
-            <input name="account_number" required />
+            From
+            <input type="date" name="starts_on" defaultValue={todayISO()} required />
           </label>
           <label>
-            Notes
-            <input name="notes" />
+            Note
+            <input name="note" />
           </label>
           <div>
-            <button>Add account</button>
+            <button>Save share</button>
           </div>
         </form>
+        {(payouts?.length ?? 0) > 1 && (
+          <details>
+            <summary>Earlier shares</summary>
+            <ul>
+              {payouts!.slice(1).map((t) => (
+                <li key={t.id}>
+                  {t.method === "flat_per_frame" ? money(t.flat_amount) : pct(t.rate_pct)} {label(t.method)} ·{" "}
+                  <TermDates startsOn={t.starts_on} endsOn={t.ends_on} />
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </div>
+
+      <h2>Brands through {store.name}</h2>
+      <p className="note">
+        For each brand: the discount the brand gives us, the discount we give the customer, and how the customer&apos;s PO file is changed
+        before it goes to the brand. Account numbers only; brand account passwords are never stored here.
+      </p>
+      {accounts?.length ? (
+        accounts.map((a) => {
+          const brand = (a.brands as unknown as { name: string } | null)?.name ?? "";
+          return (
+            <details key={a.id} className="card" open={accounts.length === 1}>
+              <summary>
+                <strong>{brand}</strong> · account {a.account_number} · we get {pct(a.brand_discount_pct)} off, customer gets{" "}
+                {pct(a.customer_discount_pct)} off · {(a.po_columns as unknown[]).length ? `${(a.po_columns as unknown[]).length} columns sent` : "all columns sent"}
+              </summary>
+              <form action={saveAccountRules} className="form">
+                <input type="hidden" name="id" value={a.id} />
+                <input type="hidden" name="back" value={here} />
+                <div className="row">
+                  <label>
+                    Account number
+                    <input name="account_number" defaultValue={a.account_number} required />
+                  </label>
+                  <label>
+                    Discount we get from {brand} %
+                    <input name="brand_discount_pct" inputMode="decimal" defaultValue={Number(a.brand_discount_pct).toString()} required />
+                  </label>
+                  <label>
+                    Discount we give the customer %
+                    <input name="customer_discount_pct" inputMode="decimal" defaultValue={Number(a.customer_discount_pct).toString()} required />
+                  </label>
+                  <label>
+                    File for {brand}
+                    <select name="po_file_type" defaultValue={a.po_file_type}>
+                      <option value="xlsx">Excel (.xlsx)</option>
+                      <option value="csv">CSV</option>
+                    </select>
+                  </label>
+                </div>
+                <h3>Columns in the file for {brand}</h3>
+                <ColumnRules name="po_columns" saved={a.po_columns as { from: string; to: string }[]} known={knownHeaders} />
+                <div>
+                  <button>Save {brand} rules</button>
+                </div>
+              </form>
+            </details>
+          );
+        })
+      ) : (
+        <Empty>No brands yet.</Empty>
+      )}
+      <form action={addBrandAccount} className="row card">
+        <input type="hidden" name="store_id" value={id} />
+        <input type="hidden" name="back" value={here} />
+        <label>
+          Add a brand
+          <select name="brand_id" required>
+            {brands?.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Account number
+          <input name="account_number" required />
+        </label>
+        <div>
+          <button>Add brand</button>
+        </div>
+      </form>
 
       <div className="card">
         <h2 style={{ marginTop: 0 }}>Details</h2>

@@ -4,7 +4,7 @@ import { Empty, PageHead } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 
-export const metadata = { title: "Pickups" };
+export const metadata = { title: "Shipments" };
 
 export default async function ReceivingsPage({ searchParams }: PageProps<"/receivings">) {
   const sp = await searchParams;
@@ -15,7 +15,7 @@ export default async function ReceivingsPage({ searchParams }: PageProps<"/recei
   const { data } = await q;
   return (
     <>
-      <PageHead title="Pickups" sub="Frames picked up from stores. Each one is shipped and invoiced on its own." />
+      <PageHead title="Shipments" sub="Frames received against a brand invoice and shipped. Each shipment is invoiced on its own." />
       <Flash searchParams={searchParams} />
       <div className="tabs">
         <Link href="/receivings" className={show === "todo" ? "on" : ""}>
@@ -30,7 +30,7 @@ export default async function ReceivingsPage({ searchParams }: PageProps<"/recei
           <table>
             <thead>
               <tr>
-                <th>Pickup</th>
+                <th>Received</th>
                 <th>Customer PO</th>
                 <th>Brand PO</th>
                 <th>Store</th>
@@ -67,7 +67,7 @@ export default async function ReceivingsPage({ searchParams }: PageProps<"/recei
             </tbody>
           </table>
         ) : (
-          <Empty>{show === "todo" ? "Every pickup is shipped and invoiced." : "No pickups yet."}</Empty>
+          <Empty>{show === "todo" ? "Every shipment is invoiced." : "No shipments yet."}</Empty>
         )}
       </div>
     </>

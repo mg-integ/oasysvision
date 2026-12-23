@@ -82,10 +82,16 @@ alter table public.brand_po_lines
 
 alter table public.receivings add column document_id uuid references public.documents (id);
 
--- Each received line carries the price from the brand invoice and our cost after the brand discount.
+-- Each received line carries the brand invoice's price per frame and, when the invoice shows it, the net
+-- amount the brand charged for those frames (brands round the net on the line, and the discount can differ
+-- line by line). Our cost is that net amount; without one, it is the price less the PO's brand discount.
 alter table public.receiving_lines
   add column list_cost numeric(14,4) check (list_cost >= 0),
-  add column net_unit_cost numeric(14,4) check (net_unit_cost >= 0);
+  add column net_unit_cost numeric(14,4) check (net_unit_cost >= 0),
+  add column net_amount numeric(14,2) check (net_amount >= 0);
+
+-- Brand product codes seen on invoices for this frame (e.g. "ZX12-34"), so the next invoice matches by itself.
+alter table public.frames add column brand_codes text[] not null default '{}';
 
 create trigger set_updated_at before update on public.documents
   for each row execute function public.ov_set_updated_at();
@@ -302,7 +308,8 @@ end $$;
 -- ---------------------------------------------------------------------------
 -- Receive against the brand invoice. The items are shipped on to the customer the same day, so this also
 -- records the shipment.
--- p_lines: [{"brand_po_line_id": uuid, "quantity": int, "list_cost": "100.00"}, ...]
+-- p_lines: [{"brand_po_line_id": uuid, "quantity": int, "list_cost": "100.00", "net_amount": "80.00" | null,
+--            "backordered": true | null, "codes": ["ZX12-34", ...] | null}, ...]   backordered: the invoice says the rest is on back order.
 -- ---------------------------------------------------------------------------
 create or replace function public.ov_receive_and_ship(
   p_brand_po_id uuid, p_received_on date, p_brand_invoice_number text, p_document_id uuid,
@@ -314,6 +321,7 @@ declare
   v jsonb;
   v_count integer := 0;
   v_list numeric;
+  v_net numeric;
   v_qty integer;
 begin
   perform public.ov_require_internal();
@@ -333,11 +341,23 @@ begin
     if v_list is null or v_list < 0 then
       raise exception 'Enter the brand invoice price for every item received';
     end if;
-    insert into public.receiving_lines (receiving_id, brand_po_line_id, quantity, list_cost, net_unit_cost)
-    values (v_id, (v->>'brand_po_line_id')::uuid, v_qty, v_list, public.ov_our_cost(v_list, v_bpo.brand_discount_pct));
-    -- Something arrived, so it was in stock.
-    update public.brand_po_lines set line_status = 'in_stock'
-     where id = (v->>'brand_po_line_id')::uuid and line_status in ('pending', 'backordered');
+    v_net := nullif(replace(v->>'net_amount', ',', ''), '')::numeric;
+    insert into public.receiving_lines (receiving_id, brand_po_line_id, quantity, list_cost, net_unit_cost, net_amount)
+    values (v_id, (v->>'brand_po_line_id')::uuid, v_qty, v_list,
+            case when v_net is not null then round(v_net / v_qty, 4) else public.ov_our_cost(v_list, v_bpo.brand_discount_pct) end,
+            v_net);
+    -- Something arrived, so it was in stock; the rest may be on back order.
+    update public.brand_po_lines set line_status =
+             case when coalesce((v->>'backordered')::boolean, false) and qty_received + qty_closed < qty_ordered
+                  then 'backordered'::public.line_status else 'in_stock'::public.line_status end
+     where id = (v->>'brand_po_line_id')::uuid and line_status <> 'discontinued';
+    -- Remember the brand's product codes for this frame, so the next invoice matches by itself.
+    if jsonb_typeof(v->'codes') = 'array' then
+      update public.frames f
+         set brand_codes = (select array(select distinct c from unnest(f.brand_codes || array(
+                              select upper(btrim(x)) from jsonb_array_elements_text(v->'codes') x where btrim(x) <> '')) c order by c))
+       where f.id = (select frame_id from public.brand_po_lines where id = (v->>'brand_po_line_id')::uuid);
+    end if;
     v_count := v_count + 1;
   end loop;
   if v_count = 0 then raise exception 'Check off or scan at least one item'; end if;
@@ -419,7 +439,7 @@ begin
   for r in
     select rl.id as receiving_line_id, rl.quantity,
            coalesce(rl.list_cost, bpl.list_cost) as list_cost,
-           rl.list_cost is not null as from_brand_invoice,
+           rl.list_cost is not null as from_brand_invoice, rl.net_amount, rl.net_unit_cost as invoice_net_unit,
            bpl.net_unit_cost as typed_net_unit_cost, bpl.brand_po_id,
            cpl.*, f.brand_id, f.upc,
            concat_ws(' ', b.name, f.model, f.color, f.size) as description
@@ -433,9 +453,10 @@ begin
   loop
     v_no := v_no + 1;
     if r.from_brand_invoice then
-      -- The PO's current pricing (editable until now).
+      -- The PO's current pricing (editable until now). Our cost is what the brand charged, when known.
       v_unit := public.ov_customer_price(r.list_cost, v_bpo.customer_discount_pct, v_bpo.profit_type, v_bpo.profit_value);
-      v_net := public.ov_our_cost(r.list_cost, v_bpo.brand_discount_pct);
+      v_net := case when r.net_amount is not null then r.invoice_net_unit
+                    else public.ov_our_cost(r.list_cost, v_bpo.brand_discount_pct) end;
     else
       v_unit := public.ov_customer_unit_price(r.list_cost, v_cpo.markup_pct);
       v_net := r.typed_net_unit_cost;
@@ -449,7 +470,7 @@ begin
     returning id into v_line_id;
 
     -- Profit = invoice before shipping and tax - our cost; the store's share comes from its saved terms.
-    v_cost := round(v_net * r.quantity, 2);
+    v_cost := coalesce(r.net_amount, round(v_net * r.quantity, 2));
     v_profit := v_sub - v_cost;
     v_payout := public.ov_store_payout(r.payout_method, r.payout_rate_pct, r.payout_flat_amount,
                                        r.quantity, r.list_cost, v_profit);
@@ -476,6 +497,41 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
+-- Price check before receiving: for brand invoice prices, what we pay, what the customer pays, and whether
+-- that matches what the customer expects (their PO's price column = their price before our profit) and
+-- what the brand charged us (the invoice's discounted price).
+-- p_lines: [{"brand_po_line_id": uuid, "list_cost": "100.00", "invoice_net": "80.00" | null}, ...]
+-- ---------------------------------------------------------------------------
+create or replace function public.ov_preview_prices(p_brand_po_id uuid, p_lines jsonb)
+returns table (brand_po_line_id uuid, our_cost text, invoice_net text, cost_differs boolean,
+               customer_before_profit text, expected text, expected_differs boolean, customer_price text)
+language plpgsql stable security definer set search_path = public as $$
+declare v_bpo public.brand_pos; v_col text;
+begin
+  perform public.ov_require_internal();
+  select * into v_bpo from public.brand_pos where id = p_brand_po_id;
+  select c.import_columns->>'expected_price' into v_col
+    from public.customer_pos cp join public.customers c on c.id = cp.customer_id where cp.id = v_bpo.customer_po_id;
+  return query
+  select l.id,
+         round(public.ov_our_cost(x.list, coalesce(v_bpo.brand_discount_pct, 0)), 2)::text,
+         x.net::text,
+         x.net is not null and abs(round(public.ov_our_cost(x.list, coalesce(v_bpo.brand_discount_pct, 0)), 2) - x.net) > 0.01,
+         round(x.list * (1 - v_bpo.customer_discount_pct / 100), 2)::text,
+         e.expected::text,
+         e.expected is not null and abs(round(x.list * (1 - v_bpo.customer_discount_pct / 100), 2) - e.expected) > 0.01,
+         public.ov_customer_price(x.list, v_bpo.customer_discount_pct, coalesce(v_bpo.profit_type, 'pct'), coalesce(v_bpo.profit_value, 0))::text
+    from jsonb_to_recordset(p_lines) as j(brand_po_line_id uuid, list_cost text, invoice_net text)
+    cross join lateral (select nullif(replace(j.list_cost, ',', ''), '')::numeric as list,
+                               nullif(replace(j.invoice_net, ',', ''), '')::numeric as net) x
+    join public.brand_po_lines l on l.id = j.brand_po_line_id and l.brand_po_id = p_brand_po_id
+    join public.customer_po_lines cpl on cpl.id = l.customer_po_line_id
+    cross join lateral (select case when v_col is not null and cpl.source_row->>v_col ~ '^\s*\$?[0-9,]+(\.[0-9]+)?\s*$'
+                                    then replace(replace(btrim(cpl.source_row->>v_col), '$', ''), ',', '')::numeric end as expected) e
+   where x.list is not null;
+end $$;
+
+-- ---------------------------------------------------------------------------
 -- Read views
 -- ---------------------------------------------------------------------------
 drop view public.v_brand_po_lines;
@@ -493,7 +549,7 @@ select l.id, l.brand_po_id, l.customer_po_line_id, l.frame_id,
             when l.line_status = 'discontinued' then 'discontinued'
             when l.qty_received > 0 then 'partially_shipped'
             else l.line_status::text end as shown_status,
-       cpl.source_row
+       cpl.source_row, f.brand_codes
   from public.brand_po_lines l
   join public.frames f on f.id = l.frame_id
   join public.customer_po_lines cpl on cpl.id = l.customer_po_line_id;
@@ -547,11 +603,13 @@ grant execute on function public.ov_customer_price(numeric, numeric, public.prof
   public.ov_submit_brand_po(uuid, date),
   public.ov_update_brand_po_pricing(uuid, numeric, numeric, public.profit_type, numeric),
   public.ov_set_line_statuses(uuid, jsonb),
-  public.ov_receive_and_ship(uuid, date, text, uuid, text, text, text, jsonb) to authenticated;
+  public.ov_receive_and_ship(uuid, date, text, uuid, text, text, text, jsonb),
+  public.ov_preview_prices(uuid, jsonb) to authenticated;
 revoke execute on function public.ov_customer_price(numeric, numeric, public.profit_type, numeric),
   public.ov_our_cost(numeric, numeric), public.ov_normalize_upc(text),
   public.ov_import_customer_po(uuid, uuid, text, date, uuid, jsonb, jsonb),
   public.ov_submit_brand_po(uuid, date),
   public.ov_update_brand_po_pricing(uuid, numeric, numeric, public.profit_type, numeric),
   public.ov_set_line_statuses(uuid, jsonb),
-  public.ov_receive_and_ship(uuid, date, text, uuid, text, text, text, jsonb) from anon, public;
+  public.ov_receive_and_ship(uuid, date, text, uuid, text, text, text, jsonb),
+  public.ov_preview_prices(uuid, jsonb) from anon, public;

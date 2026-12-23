@@ -26,7 +26,9 @@ async function Shell({ children }: { children: ReactNode }) {
           <div className="group">Orders</div>
           <Link href="/orders">Customer POs</Link>
           <Link href="/brand-pos">Brand POs</Link>
-          <Link href="/receivings">Pickups</Link>
+          <Link href="/orders/new">Upload customer PO</Link>
+          <Link href="/receive">Receive brand invoice</Link>
+          <Link href="/receivings">Shipments</Link>
           <Link href="/back-orders">Back orders</Link>
           <div className="group">Money</div>
           <Link href="/invoices">Invoices</Link>

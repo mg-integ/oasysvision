@@ -13,8 +13,8 @@ export function PageHead({ title, sub, children }: { title: string; sub?: ReactN
   );
 }
 
-export function Badge({ value, kind }: { value: string; kind?: string }) {
-  return <span className={`badge ${kind ?? value}`}>{label(value)}</span>;
+export function Badge({ value, kind, text }: { value: string; kind?: string; text?: string }) {
+  return <span className={`badge ${kind ?? value}`}>{text ?? label(value)}</span>;
 }
 
 export function Empty({ children }: { children: ReactNode }) {

@@ -57,7 +57,7 @@ values
   ('Sample Eyewear Co', 'Sample buyer', 'buyer2@example.com', 'Sample billing address', 'Sample shipping address', 'CA', 30);
 -- Which columns of EZ Contacts' PO file hold what (their column names, no order data).
 update public.customers set import_columns =
-  '{"upc": "UPC", "quantity": "QTY", "brand": "BRAND", "model": "MODEL", "color": "FRAME COLOR", "size": "FRAME SIZE"}'
+  '{"upc": "UPC", "quantity": "QTY", "brand": "BRAND", "model": "MODEL", "color": "FRAME COLOR", "size": "FRAME SIZE", "expected_price": "COST PRICE"}'
  where company_name = 'EZ Contacts';
 
 insert into public.customer_markup_terms (customer_id, markup_pct, starts_on, note)

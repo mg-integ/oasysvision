@@ -1,0 +1,166 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Flash } from "@/components/flash";
+import { PageHead, todayISO } from "@/components/ui";
+import { createClient } from "@/lib/supabase/server";
+import { loadDocument } from "@/lib/documents";
+import { pct } from "@/lib/money";
+import { lineTokens, matchItems, parseInvoice, type InvoiceColumns, type ParsedInvoice } from "@/lib/invoice-parse";
+import { receiveAndShip, uploadBrandInvoice } from "../../../flow-actions";
+import { ReceiveTable, type ReceiveLine } from "./receive-table";
+
+export default async function ReceivePage({ params, searchParams }: PageProps<"/brand-pos/[id]/receive">) {
+  const { id } = await params;
+  const sp = await searchParams;
+  const docId = typeof sp.doc === "string" ? sp.doc : null;
+  const supabase = await createClient();
+  const [{ data: bpo }, { data: rawLines }] = await Promise.all([
+    supabase.from("v_brand_pos").select("*").eq("id", id).single(),
+    supabase.from("v_brand_po_lines").select("*").eq("brand_po_id", id).gt("qty_back_ordered", 0).neq("line_status", "discontinued").order("frame"),
+  ]);
+  if (!bpo) notFound();
+  const [{ data: brand }, { data: cpo }] = await Promise.all([
+    supabase.from("brands").select("invoice_columns").eq("id", bpo.brand_id).single(),
+    supabase.from("customer_pos").select("customer:customers(import_columns)").eq("id", bpo.customer_po_id).single(),
+  ]);
+  const expectedCol = ((cpo?.customer as { import_columns?: Record<string, string> } | null)?.import_columns ?? {}).expected_price ?? null;
+
+  let invoice: ParsedInvoice | null = null;
+  let parseError: string | null = null;
+  let docName: string | null = null;
+  if (docId) {
+    const doc = await loadDocument(supabase, docId);
+    if (doc) {
+      docName = doc.file_name;
+      try {
+        invoice = await parseInvoice(doc.data, doc.file_name, (brand?.invoice_columns ?? {}) as InvoiceColumns);
+      } catch (e) {
+        parseError = e instanceof Error ? e.message : String(e);
+      }
+    }
+  }
+
+  const base = (rawLines ?? []).map((l) => ({
+    l,
+    tokens: lineTokens(l.upc, l.brand_codes, l.source_row as Record<string, string> | null),
+  }));
+  const items = invoice?.items ?? [];
+  const matches = matchItems(base.map((b) => ({ id: b.l.id, tokens: b.tokens })), items);
+
+  // Price checks for lines the invoice already filled in.
+  const previewInput = base
+    .filter((b) => matches[b.l.id] !== undefined && items[matches[b.l.id]].price)
+    .map((b) => {
+      const it = items[matches[b.l.id]];
+      const perUnit = it.netAmount && it.quantity ? (Number(it.netAmount) / it.quantity).toFixed(2) : null;
+      return { brand_po_line_id: b.l.id, list_cost: it.price, invoice_net: perUnit };
+    });
+  const flags = new Map<string, ReceiveLine["flags"]>();
+  if (previewInput.length) {
+    const { data } = await supabase.rpc("ov_preview_prices", { p_brand_po_id: id, p_lines: previewInput });
+    for (const p of data ?? []) {
+      flags.set(p.brand_po_line_id, {
+        ourCost: p.our_cost,
+        invoiceNet: p.invoice_net,
+        costDiffers: p.cost_differs,
+        beforeProfit: p.customer_before_profit,
+        expectedDiffers: p.expected_differs,
+        customerPrice: p.customer_price,
+      });
+    }
+  }
+
+  const lines: ReceiveLine[] = base.map(({ l, tokens }) => ({
+    id: l.id,
+    frame: l.frame,
+    upc: l.upc,
+    open: l.qty_back_ordered,
+    tokens: [...tokens],
+    expected: expectedCol ? ((l.source_row as Record<string, string> | null)?.[expectedCol] ?? null) : null,
+    match: matches[l.id] ?? null,
+    flags: flags.get(l.id) ?? null,
+  }));
+
+  const poNote =
+    invoice?.poNumber && ![bpo.our_po_number, bpo.store_po_number].includes(invoice.poNumber)
+      ? `The invoice names PO ${invoice.poNumber}, not ${bpo.our_po_number}${bpo.store_po_number ? ` or ${bpo.store_po_number}` : ""}. Check it is the right PO.`
+      : null;
+
+  return (
+    <>
+      <PageHead
+        title={`Receive ${bpo.our_po_number}`}
+        sub={
+          <>
+            {bpo.brand} through {bpo.store} · for {bpo.customer} PO {bpo.customer_po_number} ·{" "}
+            <Link href={`/brand-pos/${id}`}>back to the PO</Link>
+          </>
+        }
+      />
+      <Flash searchParams={searchParams} />
+
+      <div className="card">
+        <h3>Brand invoice</h3>
+        {docName ? (
+          <p>
+            <a href={`/documents/${docId}`}>{docName}</a>
+            {invoice && ` · ${items.length} lines read, ${Object.keys(matches).length} matched to this PO`}
+          </p>
+        ) : (
+          <p className="note">Upload the brand&apos;s invoice (PDF, Excel or CSV) to fill in prices, or enter them by hand below.</p>
+        )}
+        {parseError && <p className="warn">The file could not be read: {parseError}. Enter the prices by hand.</p>}
+        {poNote && <p className="warn">{poNote}</p>}
+        <form action={uploadBrandInvoice} className="row">
+          <input type="hidden" name="brand_po_id" value={id} />
+          <label style={{ flex: 2 }}>
+            {docName ? "Use a different file" : "Invoice file"}
+            <input type="file" name="file" accept=".pdf,.xlsx,.csv" required />
+          </label>
+          <div>
+            <button className="secondary">Upload</button>
+          </div>
+        </form>
+      </div>
+
+      {lines.length === 0 ? (
+        <p className="note">Nothing left to receive on this PO.</p>
+      ) : (
+        <form action={receiveAndShip}>
+          <input type="hidden" name="brand_po_id" value={id} />
+          {docId && <input type="hidden" name="document_id" value={docId} />}
+          <div className="row">
+            <label>
+              Brand invoice number
+              <input name="brand_invoice_number" defaultValue={invoice?.invoiceNumber ?? ""} required />
+            </label>
+            <label>
+              Received and shipped on
+              <input type="date" name="received_on" defaultValue={todayISO()} required />
+            </label>
+            <label>
+              Carrier
+              <input name="carrier" />
+            </label>
+            <label>
+              Tracking number
+              <input name="tracking_number" />
+            </label>
+          </div>
+          <ReceiveTable lines={lines} items={items} />
+          <label>
+            Notes
+            <input name="notes" />
+          </label>
+          <p>
+            <button>Mark checked items shipped</button>
+          </p>
+          <p className="note">
+            Our cost is the brand invoice&apos;s net amount when it is filled in; otherwise the price less this PO&apos;s brand discount
+            of {pct(bpo.brand_discount_pct)}.
+          </p>
+        </form>
+      )}
+    </>
+  );
+}

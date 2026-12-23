@@ -7,14 +7,14 @@ import { date } from "@/lib/format";
 import { money } from "@/lib/money";
 import { createInvoice, ship } from "../../order-actions";
 
-type Line = { id: string; quantity: number; brand_po_lines: { frames: { model: string; color: string | null; size: string | null; upc: string | null } | null } | null };
+type Line = { id: string; quantity: number; list_cost: string | null; net_unit_cost: string | null; net_amount: string | null; brand_po_lines: { frames: { model: string; color: string | null; size: string | null; upc: string | null } | null } | null };
 
 export default async function ReceivingPage({ params, searchParams }: PageProps<"/receivings/[id]">) {
   const { id } = await params;
   const supabase = await createClient();
   const [{ data: r }, { data: linesRaw }] = await Promise.all([
     supabase.from("v_receivings").select("*").eq("id", id).single(),
-    supabase.from("receiving_lines").select("id, quantity, brand_po_lines(frames(model, color, size, upc))").eq("receiving_id", id),
+    supabase.from("receiving_lines").select("id, quantity, list_cost::text, net_unit_cost::text, net_amount::text, brand_po_lines(frames(model, color, size, upc))").eq("receiving_id", id),
   ]);
   if (!r) notFound();
   const lines = (linesRaw ?? []) as unknown as Line[];
@@ -22,7 +22,7 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
   return (
     <>
       <PageHead
-        title={`Pickup ${date(r.received_on)}`}
+        title={`Shipment ${date(r.received_on)}`}
         sub={
           <>
             {r.brand} through {r.store} · brand invoice {r.brand_invoice_number} · <Link href={`/brand-pos/${r.brand_po_id}`}>{r.our_po_number}</Link> for{" "}
@@ -39,7 +39,9 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
             <tr>
               <th>Frame</th>
               <th>UPC</th>
-              <th className="num">Picked up</th>
+              <th className="num">Shipped</th>
+              <th className="num">Brand price</th>
+              <th className="num">Our cost</th>
             </tr>
           </thead>
           <tbody>
@@ -50,6 +52,8 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
                   <td>{[f?.model, f?.color, f?.size].filter(Boolean).join(" ")}</td>
                   <td>{f?.upc}</td>
                   <td className="num">{l.quantity}</td>
+                  <td className="num">{l.list_cost ? money(l.list_cost) : ""}</td>
+                  <td className="num">{l.net_amount ? money(l.net_amount) : l.net_unit_cost ? money(l.net_unit_cost) + " each" : ""}</td>
                 </tr>
               );
             })}
@@ -97,13 +101,14 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
               Invoiced: <Link href={`/invoices/${r.invoice_id}`}>{r.invoice_number}</Link>
             </p>
           ) : !r.shipment_id ? (
-            <p className="note">Mark the pickup shipped first.</p>
+            <p className="note">Mark it shipped first.</p>
           ) : (
             <form action={createInvoice} className="form">
               <input type="hidden" name="receiving_id" value={id} />
               <p className="note">
-                Prices are the brand list cost plus the markup saved on the customer PO. Sales tax uses the ship-to state&apos;s rate on the
-                invoice date. Shipping is billed to the customer and is not profit.
+                Prices are the brand invoice price less the customer&apos;s discount, plus our profit, using the brand PO&apos;s pricing (change it
+                on the brand PO until this is invoiced). 30-day terms. Sales tax uses the ship-to state&apos;s rate on the invoice date. Shipping is
+                billed to the customer and is not profit.
               </p>
               <div className="row">
                 <label>

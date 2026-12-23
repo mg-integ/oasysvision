@@ -12,7 +12,7 @@ export default async function Overview() {
     supabase.rpc("ov_profit_summary", { p_from: monthStart }),
     supabase.rpc("ov_aging_summary"),
     supabase.from("v_store_balances").select("due_now, not_yet_due"),
-    supabase.from("brand_pos").select("id", { count: "exact", head: true }).neq("status", "closed"),
+    supabase.from("brand_pos").select("id", { count: "exact", head: true }).in("status", ["new", "submitted", "partially_shipped"]),
     supabase.from("v_back_orders").select("qty_open"),
     supabase.from("v_receivings").select("id", { count: "exact", head: true }).is("invoice_id", null),
   ]);
@@ -46,20 +46,24 @@ export default async function Overview() {
       <div className="stats">
         <Stat k="Owed to us (unpaid invoices)" v={<Link href="/invoices">{money(sum(owedToUs))}</Link>} />
         <Stat k="Owed by us (to stores)" v={<Link href="/store-payouts">{money(owedByUs)}</Link>} />
-        <Stat k="Open brand POs" v={<Link href="/brand-pos?status=partially_received">{openPos ?? 0}</Link>} />
+        <Stat k="Open brand POs" v={<Link href="/receive">{openPos ?? 0}</Link>} />
         <Stat k="Frames on back order" v={<Link href="/back-orders">{bo}</Link>} />
-        <Stat k="Pickups to ship or invoice" v={<Link href="/receivings">{toInvoice ?? 0}</Link>} />
+        <Stat k="Shipments to invoice" v={<Link href="/receivings">{toInvoice ?? 0}</Link>} />
       </div>
       <div className="card">
         <h2 style={{ marginTop: 0 }}>How an order flows</h2>
         <ol>
           <li>
-            <Link href="/orders/new">Enter the customer&apos;s PO</Link>, assigning each line to a store.
+            <Link href="/orders/new">Upload the customer&apos;s PO</Link> (Excel or CSV) and pick the store. The app makes one brand PO per brand,
+            with our PO number.
           </li>
-          <li>Create a brand PO for each store and brand, typing list costs from the store&apos;s brand PO.</li>
-          <li>Record each pickup from the store with the brand&apos;s invoice number.</li>
-          <li>Mark the pickup shipped, then issue its invoice.</li>
-          <li>Record the customer&apos;s payment, then pay the store its cost plus payout.</li>
+          <li>Download each brand PO&apos;s file (columns follow the store&apos;s rules for that brand), send it, and mark it submitted.</li>
+          <li>When the brand confirms, mark each line in stock, backordered or discontinued.</li>
+          <li>
+            <Link href="/receive">Upload the brand&apos;s invoice</Link>, scan or check off what arrived, and mark it shipped.
+          </li>
+          <li>Invoice each shipment: brand price less the customer&apos;s discount, plus our profit. 30-day terms.</li>
+          <li>Record the customer&apos;s payment; the profit is split with the store.</li>
         </ol>
       </div>
     </>

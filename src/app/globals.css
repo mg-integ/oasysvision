@@ -82,8 +82,11 @@ button.small { padding: 4px 10px; font-size: 13px; }
 
 .badge { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; background: #eef1ff; color: var(--blue); white-space: nowrap; }
 .badge.new { background: #eef1ff; color: var(--blue); }
-.badge.partially_received, .badge.partially_paid, .badge.warn { background: #fff4e0; color: var(--warn); }
-.badge.closed, .badge.paid, .badge.ok { background: #e7f6ee; color: var(--ok); }
+.badge.partially_shipped, .badge.partially_paid, .badge.backordered, .badge.warn { background: #fff4e0; color: var(--warn); }
+.badge.closed, .badge.paid, .badge.shipped, .badge.in_stock, .badge.ok { background: #e7f6ee; color: var(--ok); }
+.badge.discontinued { background: #fdecea; color: var(--bad); }
+.badge.submitted { background: #f1ecff; color: #5b3cc4; }
+.badge.pending { background: #f1f2f5; color: var(--muted); }
 .badge.bad, .badge.issued { background: #fdecea; color: var(--bad); }
 .badge.issued { background: #eef1ff; color: var(--blue); }
 .note { font-size: 13px; color: var(--muted); }
@@ -104,3 +107,10 @@ details summary { cursor: pointer; font-weight: 600; color: var(--blue); margin:
   body { background: #fff; }
   .card { border: 0; padding: 0; }
 }
+
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.step h3 { margin-top: 0; }
+.step.done { border-color: #bfe5cf; background: #f6fcf8; }
+.step.done h3::after { content: " ✓"; color: var(--ok); }
+p.warn, div.warn { color: var(--warn); font-size: 13px; }
+tr.muted td { color: var(--muted); }

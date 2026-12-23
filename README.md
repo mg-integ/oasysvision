@@ -8,7 +8,29 @@ This is **stage 1**. It runs on **sample data only** until the system is approve
 
 Stack: Next.js (App Router, TypeScript) on Vercel, Supabase Postgres for data and logins.
 
-## How the money works
+## The order flow (23 December 2026)
+
+1. **Upload the customer's PO** (Excel or CSV) and pick the store placing it. The customer's column names are
+   remembered. One brand PO is made per brand, with our PO number (OV-PO-…).
+2. **Download each brand PO's file**: columns removed, renamed and ordered by the store's rules for that brand,
+   named with our PO number. Send it and mark the PO **Submitted**.
+3. When the brand confirms, mark each line **In stock**, **Backordered** or **Discontinued**.
+4. **Upload the brand's invoice** (PDF, Excel or CSV) and match it to the open PO. Scan UPCs or brand codes, or
+   check lines off (Select all). Lines tie to invoice lines by UPC or product code; a line tied by hand teaches the
+   app that frame's brand codes. Checked lines are **Shipped**; once every line is, the PO is **Shipped**.
+5. **Invoice each shipment** (30-day terms) and record the payment; the profit is split with the store.
+
+Per frame: our cost is the brand invoice's net amount (or the price less the discount we get from the brand). The
+customer pays the brand price less the discount we give them (both set per store and brand), plus our profit
+(set per brand: a % of that discounted price, usually 5, or dollars per frame). Example: $100, 20% from Maui Jim,
+15% to EZ, 5% profit: cost $80, EZ pays $85 + $4.25 = $89.25, profit $9.25. All three are copied onto each brand
+PO and can be changed there until it is invoiced. The customer's own expected price (EZ's COST PRICE column) is
+checked against ours and differences are flagged.
+
+`supabase/sample-upgrade.sql` brings a database seeded before this flow up to its sample setup without removing
+anything.
+
+## How the money works (older typed-in flow, still available)
 
 All money maths runs in Postgres functions (`supabase/migrations/…_money_and_workflow.sql`) in exact `numeric`.
 The app only formats the results, which reach it as text.

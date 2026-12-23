@@ -1,5 +1,20 @@
 # Stage 1 notes
 
+## Simpler flow (23 December 2026)
+
+The owner described the real day-to-day flow; it replaces older decisions where they differ (see the README).
+Decided by the owner:
+
+- Profit is added on the customer's discounted price: $100 less 15% = $85, + 5% = $89.25.
+- Profit is set per brand, as a % (almost always 5) or a dollar amount per frame.
+- The brand invoice shows both the price and the net; the app reads both and flags a discount that differs from
+  the store's usual one. Our cost is what the brand actually charged (net amounts are rounded per line and the
+  discount can differ by line).
+- EZ's COST PRICE column is what they expect to pay before our profit; it is checked, not used for pricing.
+- Each shipment gets its own invoice with 30-day terms.
+- Brand invoices may be PDFs with product codes and no UPCs. Lines match by UPC, by a code found in the
+  customer's row, or by hand; the codes are then remembered on the frame.
+
 ## Owner decisions made while building (21 December 2026)
 
 - The brand's shipping and tax on its invoice to the store are absorbed by the store. They are recorded on each

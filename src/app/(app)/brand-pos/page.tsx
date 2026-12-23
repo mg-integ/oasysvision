@@ -10,8 +10,10 @@ export const metadata = { title: "Brand POs" };
 const FILTERS = [
   ["", "All"],
   ["new", "New"],
-  ["partially_received", "Partially received"],
-  ["closed", "Fully received and closed"],
+  ["submitted", "Submitted"],
+  ["partially_shipped", "Partially shipped"],
+  ["shipped", "Shipped"],
+  ["closed", "Closed"],
 ] as const;
 
 export default async function BrandPosPage({ searchParams }: PageProps<"/brand-pos">) {

@@ -1,32 +1,25 @@
 import { Flash } from "@/components/flash";
 import { PageHead, todayISO } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
-import { createCustomerPo } from "../../order-actions";
-import { OrderLines } from "./order-lines";
+import { uploadCustomerPo } from "../../flow-actions";
 
-export const metadata = { title: "New customer PO" };
-
-type Frame = { id: string; model: string; color: string | null; size: string | null; upc: string | null; brands: { name: string } | null };
+export const metadata = { title: "Upload a customer PO" };
 
 export default async function NewOrderPage({ searchParams }: PageProps<"/orders/new">) {
   const supabase = await createClient();
-  const [{ data: customers }, { data: framesRaw }, { data: stores }] = await Promise.all([
-    supabase.from("customers").select("id, company_name, shipping_address, ship_to_state").eq("active", true).order("company_name"),
-    supabase.from("frames").select("id, model, color, size, upc, brands(name)").eq("active", true).order("model"),
+  const [{ data: customers }, { data: stores }] = await Promise.all([
+    supabase.from("customers").select("id, company_name").eq("active", true).order("company_name"),
     supabase.from("stores").select("id, name").eq("active", true).order("name"),
   ]);
-  const frames = ((framesRaw ?? []) as unknown as Frame[])
-    .map((f) => ({ id: f.id, name: [f.brands?.name, f.model, f.color, f.size, f.upc && `(${f.upc})`].filter(Boolean).join(" ") }))
-    .sort((a, b) => a.name.localeCompare(b.name));
 
   return (
     <>
       <PageHead
-        title="New customer PO"
-        sub="The customer's markup and each store's payout terms in force on the PO date are saved on the order."
+        title="Upload a customer PO"
+        sub="Upload the customer's Excel or CSV file. Each brand in it becomes one brand PO with our PO number, reformatted by the store's rules for that brand."
       />
       <Flash searchParams={searchParams} />
-      <form action={createCustomerPo} className="card form">
+      <form action={uploadCustomerPo} className="card form">
         <div className="row">
           <label>
             Customer
@@ -39,32 +32,37 @@ export default async function NewOrderPage({ searchParams }: PageProps<"/orders/
             </select>
           </label>
           <label>
+            Store placing the order
+            <select name="store_id" required>
+              {stores?.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <label>
+          PO file (.xlsx or .csv)
+          <input type="file" name="file" accept=".xlsx,.csv" required />
+        </label>
+        <div className="row">
+          <label>
             Customer&apos;s PO number
-            <input name="po_number" required />
+            <input name="po_number" placeholder="Read from the file name if blank" />
           </label>
           <label>
             PO date
             <input type="date" name="po_date" defaultValue={todayISO()} required />
           </label>
         </div>
-        <div className="row">
-          <label>
-            Ship-to address
-            <textarea name="ship_to_address" placeholder="Leave blank to use the customer's shipping address" />
-          </label>
-          <label style={{ flex: "0 0 140px" }}>
-            Ship-to state
-            <input name="ship_to_state" maxLength={2} placeholder="Customer's" />
-          </label>
-        </div>
-        <OrderLines frames={frames} stores={stores ?? []} />
-        <label>
-          Notes
-          <input name="notes" />
-        </label>
         <div>
-          <button>Save customer PO</button>
+          <button>Upload</button>
         </div>
+        <p className="note">
+          The first time a customer&apos;s file comes in, you&apos;ll confirm which columns hold the UPC, quantity and brand. After that it&apos;s
+          remembered.
+        </p>
       </form>
     </>
   );
