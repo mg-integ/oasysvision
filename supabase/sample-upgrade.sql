@@ -44,4 +44,4 @@ select b.id, 'OO9102 Holbrook', 'Matte Black', '55', 'Lifestyle', '000000000301'
 
 update public.customers set import_columns =
   '{"upc": "UPC", "quantity": "QTY", "brand": "BRAND", "model": "MODEL", "color": "FRAME COLOR", "size": "FRAME SIZE", "expected_price": "COST PRICE"}'
- where company_name = 'EZ Contacts' and import_columns is null;
+ where company_name = 'EZ Contacts' and import_columns = '{}';
