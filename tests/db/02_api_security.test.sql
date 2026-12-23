@@ -14,12 +14,15 @@ begin
   perform test.eq('store viewer sees no customer POs', (select count(*) from public.customer_pos), 0::bigint);
   perform test.eq('store viewer sees no profit view rows', (select count(*) from public.v_profit_lines), 0::bigint);
   perform test.eq('store viewer sees only its own store', (select array_agg(name) from public.stores), array['My Glasses Guy']);
-  perform test.eq('store portal shows its own lines', (select count(*) from public.ov_store_portal_lines()), 2::bigint);
+  perform test.eq('store portal shows its own lines', (select count(*) from public.ov_store_portal_lines()), 3::bigint);
   perform test.eq('store portal: Wayfarer cost and payout',
-    (select store_cost || ' / ' || store_payout from public.ov_store_portal_lines() where frame like 'RB2140%'), '6912.00 / 1584.00');
+    (select store_cost || ' / ' || store_payout from public.ov_store_portal_lines() where frame like 'RB2140%'), '192.00 / 11.10');
   perform test.raises('store viewer cannot read the profit summary', 'select * from public.ov_profit_summary()', 'Only the owner');
   perform test.raises('store viewer cannot create orders',
     $q$select public.ov_create_customer_po(gen_random_uuid(), 'X', current_date, null, 'NY', null, '[]')$q$, 'Only the owner');
+  perform test.raises('store viewer cannot upload orders',
+    $q$select public.ov_import_customer_po(gen_random_uuid(), gen_random_uuid(), 'X', current_date, null, '[]', '[]')$q$, 'Only the owner');
+  perform test.eq('store viewer sees no uploaded files', (select count(*) from public.documents), 0::bigint);
   perform test.raises('store viewer cannot edit stores', $q$insert into public.stores (name) values ('Hack')$q$, 'row-level security');
 end $$;
 rollback;
@@ -47,7 +50,7 @@ do $$
 declare v_count integer;
 begin
   perform test.ok('staff can read invoices', (select count(*) from public.customer_invoices) > 0);
-  perform test.ok('staff can read the profit summary', (select frames from public.ov_profit_summary()) = 90);
+  perform test.ok('staff can read the profit summary', (select frames from public.ov_profit_summary()) = 6);
   insert into public.stores (name) values ('Staff Added Store');
   perform test.ok('staff can add a store', exists (select 1 from public.stores where name = 'Staff Added Store'));
   update public.partner_split_terms set owner_pct = 90, partner_pct = 10;

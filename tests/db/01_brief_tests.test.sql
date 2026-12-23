@@ -113,7 +113,7 @@ begin
 
   rec1 := public.ov_receive(bpo, '2026-12-05', 'BI-1', 0, 0, null,
             jsonb_build_array(jsonb_build_object('brand_po_line_id', bline, 'quantity', 80)));
-  perform test.eq('80 of 100 received: Partially received', (select status from public.brand_pos where id = bpo), 'partially_received'::public.brand_po_status);
+  perform test.eq('80 of 100 received: Partially shipped', (select status from public.brand_pos where id = bpo), 'partially_shipped'::public.brand_po_status);
   perform test.eq('20 on back order', (select qty_back_ordered from public.v_brand_po_lines where id = bline), 20);
   perform test.eq('back-order list shows the 20', (select qty_open from public.v_back_orders where brand_po_line_id = bline), 20);
 
@@ -132,7 +132,7 @@ begin
 
   rec2 := public.ov_receive(bpo, '2026-12-09', 'BI-2', 0, 0, null,
             jsonb_build_array(jsonb_build_object('brand_po_line_id', bline, 'quantity', 20)));
-  perform test.eq('last 20 received: Fully received and closed', (select status from public.brand_pos where id = bpo), 'closed'::public.brand_po_status);
+  perform test.eq('last 20 received: Shipped', (select status from public.brand_pos where id = bpo), 'shipped'::public.brand_po_status);
   perform test.eq('nothing left on back order', (select count(*) from public.v_back_orders where brand_po_line_id = bline), 0::bigint);
   perform test.eq('both receivings stay linked to the same PO', (select count(*) from public.receivings where brand_po_id = bpo), 2::bigint);
 end $$;
@@ -152,7 +152,7 @@ begin
   perform public.ov_receive(bpo, '2026-12-05', 'BI-1', 0, 0, null, jsonb_build_array(jsonb_build_object('brand_po_line_id', bline, 'quantity', 80)));
   perform test.raises('closing short needs a note', format('select public.ov_close_back_order(%L, 20, %L, %L, null)', bline, 'closed_short', ' '), 'note');
   perform public.ov_close_back_order(bline, 20, 'closed_short', 'Brand discontinued the colour', '2026-12-15');
-  perform test.eq('closed short: PO is Fully received and closed', (select status from public.brand_pos where id = bpo), 'closed'::public.brand_po_status);
+  perform test.eq('closed short: PO is Shipped (nothing left open)', (select status from public.brand_pos where id = bpo), 'shipped'::public.brand_po_status);
 end $$;
 rollback;
 
