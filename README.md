@@ -61,6 +61,10 @@ Stage 1 assumptions to confirm before go-live are listed in the pull request and
    `update public.profiles set role = 'owner' where email = 'you@example.com';`
    After that, the owner or partner sets roles on the **Settings** page. New logins have no access until given a role.
 
+Customers, stores, manufacturers, brands and frames can be marked **inactive**: they keep their history but are
+refused on new orders, while orders already placed carry on. A customer, store or brand can be deleted (owner and
+partner only) while no order or payment uses it; its own set-up, such as frames and store accounts, goes with it.
+
 Roles: **owner** and **partner** (everything, including the owner/partner split, company details and roles),
 **staff** (day-to-day work), **store viewer** (read-only: its own cost, payout and paid status; screens in stage 3).
 Row-level security is on for every table; orders, invoices, profit and payments can only be written through the

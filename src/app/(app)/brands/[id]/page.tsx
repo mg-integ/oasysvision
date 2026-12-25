@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ActiveButton } from "@/components/active-button";
+import { DeleteButton } from "@/components/delete-button";
 import { Flash } from "@/components/flash";
 import { Modal } from "@/components/modal";
+import { PickList } from "@/components/pick-list";
 import { SubmitButton } from "@/components/submit-button";
-import { CardHead, Empty, PageHead, Table } from "@/components/ui";
+import { Badge, CardHead, PageHead } from "@/components/ui";
+import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { saveBrandProfit } from "../../flow-actions";
 import { addFrame, saveBrand } from "../../record-actions";
@@ -13,13 +17,16 @@ type Account = { id: string; store_id: string; account_number: string; stores: {
 export default async function BrandPage({ params, searchParams }: PageProps<"/brands/[id]">) {
   const { id } = await params;
   const here = `/brands/${id}`;
+  const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
-  const [{ data: brand }, { data: frames }, { data: accountsRaw }] = await Promise.all([
+  const [{ data: brand }, { data: frames }, { data: accountsRaw }, { data: manufacturers }] = await Promise.all([
     supabase.from("brands").select("*, profit_value::text").eq("id", id).single(),
     supabase.from("frames").select("*").eq("brand_id", id).order("model"),
     supabase.from("store_brand_accounts").select("id, store_id, account_number, stores(name)").eq("brand_id", id),
+    supabase.from("manufacturers").select("id, name, active").order("name"),
   ]);
   if (!brand) notFound();
+  const manufacturer = manufacturers?.find((m) => m.id === brand.manufacturer_id);
   const accounts = (accountsRaw ?? []) as unknown as Account[];
   const invCols = (brand.invoice_columns ?? {}) as { upc?: string; quantity?: string; price?: string; net?: string };
 
@@ -28,8 +35,12 @@ export default async function BrandPage({ params, searchParams }: PageProps<"/br
       <PageHead
         back={{ href: "/brands", label: "Brands and frames" }}
         title={brand.name}
-        sub={[brand.payment_terms, brand.minimums, brand.return_policy].filter(Boolean).join(" · ")}
-      />
+        sub={[manufacturer?.name, brand.payment_terms, brand.minimums, brand.return_policy].filter(Boolean).join(" · ")}
+        status={!brand.active && <Badge value="warn" text="Inactive" />}
+      >
+        <ActiveButton kind="brand" id={id} active={brand.active} here={here} />
+        {canDelete && <DeleteButton kind="brand" id={id} name={`Brand ${brand.name}`} after="/brands" />}
+      </PageHead>
       <Flash searchParams={searchParams} />
 
       <div className="card">
@@ -130,32 +141,20 @@ export default async function BrandPage({ params, searchParams }: PageProps<"/br
             </form>
           </Modal>
         </CardHead>
-        {frames?.length ? (
-          <Table>
-            <thead>
-              <tr>
-                <th>Model</th>
-                <th>Color</th>
-                <th>Size</th>
-                <th>Collection</th>
-                <th>UPC</th>
-              </tr>
-            </thead>
-            <tbody>
-              {frames.map((f) => (
-                <tr key={f.id}>
-                  <td>{f.model}</td>
-                  <td>{f.color}</td>
-                  <td>{f.size}</td>
-                  <td>{f.collection}</td>
-                  <td>{f.upc}</td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        ) : (
-          <Empty>No frames yet.</Empty>
-        )}
+        <PickList
+          kind="frame"
+          columns={["Model", "Color", "Size", "Collection", "UPC"].map((label) => ({ label }))}
+          rows={(frames ?? []).map((f) => {
+            const cells = [f.model, f.color, f.size, f.collection, f.upc];
+            return {
+              id: f.id,
+              name: [f.model, f.color, f.size].filter(Boolean).join(" "),
+              active: f.active,
+              search: cells.filter(Boolean).join(" "),
+              cells,
+            };
+          })}
+        />
       </div>
 
       <div className="card">
@@ -166,6 +165,19 @@ export default async function BrandPage({ params, searchParams }: PageProps<"/br
             <label>
               Name
               <input name="name" defaultValue={brand.name} required />
+            </label>
+            <label>
+              Manufacturer
+              <select name="manufacturer_id" defaultValue={brand.manufacturer_id ?? ""}>
+                <option value="">None</option>
+                {manufacturers
+                  ?.filter((m) => m.active || m.id === brand.manufacturer_id)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+              </select>
             </label>
             <label>
               Payment terms
