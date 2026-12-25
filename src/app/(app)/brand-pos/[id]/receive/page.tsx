@@ -5,7 +5,7 @@ import { PageHead, todayISO } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { loadDocument } from "@/lib/documents";
 import { pct } from "@/lib/money";
-import { lineTokens, matchItems, parseInvoice, type InvoiceColumns, type ParsedInvoice } from "@/lib/invoice-parse";
+import { matchItems, matchLine, parseInvoice, type InvoiceColumns, type ParsedInvoice } from "@/lib/invoice-parse";
 import { receiveAndShip, uploadBrandInvoice } from "../../../flow-actions";
 import { ReceiveTable, type ReceiveLine } from "./receive-table";
 
@@ -23,7 +23,8 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
     supabase.from("brands").select("invoice_columns").eq("id", bpo.brand_id).single(),
     supabase.from("customer_pos").select("customer:customers(import_columns)").eq("id", bpo.customer_po_id).single(),
   ]);
-  const expectedCol = ((cpo?.customer as { import_columns?: Record<string, string> } | null)?.import_columns ?? {}).expected_price ?? null;
+  const importCols = (cpo?.customer as { import_columns?: Record<string, string> } | null)?.import_columns ?? {};
+  const expectedCol = importCols.expected_price ?? null;
 
   let invoice: ParsedInvoice | null = null;
   let parseError: string | null = null;
@@ -42,10 +43,10 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
 
   const base = (rawLines ?? []).map((l) => ({
     l,
-    tokens: lineTokens(l.upc, l.brand_codes, l.source_row as Record<string, string> | null),
+    m: matchLine(l.id, l.upc, l.brand_codes, l.source_row as Record<string, string> | null, importCols),
   }));
   const items = invoice?.items ?? [];
-  const matches = matchItems(base.map((b) => ({ id: b.l.id, tokens: b.tokens })), items);
+  const matches = matchItems(base.map((b) => b.m), items);
 
   // Price checks for lines the invoice already filled in.
   const previewInput = base
@@ -70,19 +71,19 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
     }
   }
 
-  const lines: ReceiveLine[] = base.map(({ l, tokens }) => ({
+  const lines: ReceiveLine[] = base.map(({ l, m }) => ({
     id: l.id,
     frame: l.frame,
     upc: l.upc,
     open: l.qty_back_ordered,
-    tokens: [...tokens],
+    tokens: [...m.tokens],
     expected: expectedCol ? ((l.source_row as Record<string, string> | null)?.[expectedCol] ?? null) : null,
     match: matches[l.id] ?? null,
     flags: flags.get(l.id) ?? null,
   }));
 
   const poNote =
-    invoice?.poNumber && ![bpo.our_po_number, bpo.store_po_number].includes(invoice.poNumber)
+    invoice?.poNumber && ![bpo.our_po_number, bpo.store_po_number].some((n) => n && invoice!.poNumber!.split(/[\s\-/,]+/).concat(invoice!.poNumber!).includes(n))
       ? `The invoice names PO ${invoice.poNumber}, not ${bpo.our_po_number}${bpo.store_po_number ? ` or ${bpo.store_po_number}` : ""}. Check it is the right PO.`
       : null;
 

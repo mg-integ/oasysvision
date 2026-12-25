@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyColumnRules, excelNumberText, parseCsv, readTable } from "../../src/lib/sheets";
 import { buildLines, guessColumns, poNumberFromFileName } from "../../src/lib/import";
-import { lineTokens, matchItems, parseInvoice, parsePdfLines, type Line } from "../../src/lib/invoice-parse";
+import { lineTokens, matchItems, matchLine, parseInvoice, parsePdfLines, type Line } from "../../src/lib/invoice-parse";
 import { codeKey } from "../../src/lib/codes";
 
 const csv = `UPC,QTY,COST PRICE,BRAND,MODEL,FRAME COLOR,FRAME SIZE
@@ -47,6 +47,7 @@ test("guesses columns, skips zero quantities and reports unknown brands", async 
   assert.equal(r.lines[0].brand_id, "b1");
   assert.match(r.errors[0], /Other Brand/);
   assert.equal(poNumberFromFileName("POID-218000 export.xlsx"), "218000");
+  assert.equal(poNumberFromFileName("Pending Vendor-POID-100200-order-list-21_Dec_2026_13_37_14 2.xlsx"), "100200");
 });
 
 test("reads an invoice laid out like a brand PDF (made-up lines)", () => {
@@ -94,4 +95,42 @@ test("reads a CSV invoice and matches lines by UPC or by a code inside the custo
   assert.deepEqual(matchItems(lines, inv.items), { a: 0, b: 1 });
   assert.equal(codeKey(" 0012345678905 "), "12345678905");
   assert.equal(codeKey("qq99-01"), "QQ9901");
+});
+
+test("reads an order confirmation with '1 EA' quantities, wrapped descriptions and repeated headers (made-up)", () => {
+  const L = (y: number, ...s: string[]): Line => ({ y, cells: s.map((t, i) => ({ s: t, x: i * 50 })) });
+  const inv = parsePdfLines([
+    L(100, "Total Pieces", "Order Number", "Purchase Order Number"),
+    L(99, "3", "5550001", "900100 - BUDGET TEST"),
+    L(98, "Item", "Material", "Description", "Qty", "Price", "Amount"),
+    L(97, "10", "QX101-02 / SS0101S-001", "GREY HARBOR TEST SHINY BLACK", "1", "EA", "150.00"),
+    L(96, "Discount 20 %", "-30.00"),
+    L(95, "Net Price", "120.00", "120.00"),
+    L(94, "20", "QX202-10 / SS0202S-002", "HCL COVE TEST MATTE", "2 EA", "100.00"),
+    L(93, "DARK TORTOISE"),
+    L(92, "Item", "Material", "Description", "Qty", "Price", "Amount"),
+    L(91, "Discount 20 %", "-40.00"),
+    L(90, "Net Price", "80.00", "160.00"),
+    L(89, "30", "QX303-03 / SS0303S-001", "BLUE REEF TEST NAVY", "1", "EA", "90.00"),
+    L(88, "Discount 20 %", "-18.00"),
+    L(87, "Net Price", "72.00", "72.00"),
+    L(86, "Items subtotal:", "352.00"),
+  ]);
+  assert.equal(inv.invoiceNumber, "5550001");
+  assert.equal(inv.poNumber, "900100 - BUDGET TEST");
+  assert.deepEqual(
+    inv.items.map((i) => [i.codes[0], i.quantity, i.price, i.discountPct, i.netAmount]),
+    [
+      ["QX101-02", 1, "150.00", "20", "120.00"],
+      ["QX202-10", 2, "100.00", "20", "160.00"],
+      ["QX303-03", 1, "90.00", "20", "72.00"],
+    ],
+  );
+  // No code in the customer's row: match on the model name (one letter may be lost) and the color words.
+  const lines = [
+    matchLine("a", null, null, { MODEL: "Harb\u02bbor Test", "FRAME COLOR": "Shiny Black / Neutral Grey Lens" }, null),
+    matchLine("b", null, null, { MODEL: "Reef Test", "FRAME COLOR": "Matte Navy / Blue Lens" }, null),
+    matchLine("c", null, null, { MODEL: "Cove Test", "FRAME COLOR": "QX202-10 Dark Tortoise" }, null),
+  ];
+  assert.deepEqual(matchItems(lines, inv.items), { c: 1, a: 0, b: 2 });
 });

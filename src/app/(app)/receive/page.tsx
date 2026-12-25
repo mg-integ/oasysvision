@@ -5,11 +5,19 @@ import { createClient } from "@/lib/supabase/server";
 import { codeKey } from "@/lib/codes";
 import { loadDocument } from "@/lib/documents";
 import { date } from "@/lib/format";
-import { lineTokens, parseInvoice, type InvoiceColumns, type ParsedInvoice } from "@/lib/invoice-parse";
+import { matchItems, matchLine, parseInvoice, type InvoiceColumns, type ParsedInvoice } from "@/lib/invoice-parse";
 import { findOurPoNumber } from "@/lib/sheets";
 import { uploadBrandInvoice } from "../flow-actions";
 
 const OPEN = ["new", "submitted", "partially_shipped"];
+
+/** The invoice's PO field names this PO number ("187000 - BUDGET" names 187000). */
+function namesPo(onInvoice: string, ours: string | null): boolean {
+  if (!ours) return false;
+  const a = codeKey(onInvoice);
+  const b = codeKey(ours);
+  return b.length >= 3 && (a === b || onInvoice.split(/[\s\-/,]+/).some((w) => codeKey(w) === b));
+}
 
 export default async function ReceivePage({ searchParams }: PageProps<"/receive">) {
   const sp = await searchParams;
@@ -40,15 +48,15 @@ export default async function ReceivePage({ searchParams }: PageProps<"/receive"
     const { data: lines } = ids.length
       ? await supabase.from("v_brand_po_lines").select("brand_po_id, upc, brand_codes, source_row").in("brand_po_id", ids).gt("qty_back_ordered", 0)
       : { data: [] };
-    const codes = (invoice?.items ?? []).flatMap((it) => it.codes.map(codeKey));
+    const items = invoice?.items ?? [];
     for (const p of pos ?? []) {
       let s = 0;
       if (ourPo && p.our_po_number === ourPo) s += 1000;
-      if (invoice?.poNumber && (p.store_po_number === invoice.poNumber || p.our_po_number === invoice.poNumber)) s += 1000;
-      for (const l of (lines ?? []).filter((l) => l.brand_po_id === p.id)) {
-        const t = lineTokens(l.upc, l.brand_codes, l.source_row as Record<string, string> | null);
-        if (codes.some((c) => t.has(c))) s += 1;
-      }
+      if (invoice?.poNumber && (namesPo(invoice.poNumber, p.store_po_number) || namesPo(invoice.poNumber, p.our_po_number))) s += 1000;
+      const poLines = (lines ?? [])
+        .filter((l) => l.brand_po_id === p.id)
+        .map((l, i) => matchLine(String(i), l.upc, l.brand_codes, l.source_row as Record<string, string> | null, null));
+      s += Object.keys(matchItems(poLines, items)).length;
       if (s > 0) scores.set(p.id, s);
     }
   }

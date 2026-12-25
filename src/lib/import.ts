@@ -45,8 +45,12 @@ export function savedColumnsFit(saved: ImportColumns | null | undefined, headers
 
 /** Customer PO number from a file name such as "Pending Vendor-POID-100200-order-list.xlsx". */
 export function poNumberFromFileName(name: string): string | null {
-  const m = /PO(?:ID)?[\s_#:-]*([A-Z0-9-]*\d[A-Z0-9]*)/i.exec(name.replace(/\.[a-z]+$/i, ""));
-  return m ? m[1].replace(/-+$/, "") : null;
+  const base = name.replace(/\.[a-z]+$/i, "");
+  // "POID-100200-order-list-21_Dec" -> 100200: the digits right after PO / POID.
+  const digits = /PO(?:ID)?[\s_#:-]*(\d{3,})/i.exec(base);
+  if (digits) return digits[1];
+  const m = /PO(?:ID)?[\s_#:-]*([A-Z0-9]*\d[A-Z0-9]*)/i.exec(base);
+  return m ? m[1] : null;
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");

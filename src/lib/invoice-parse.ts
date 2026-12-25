@@ -49,22 +49,24 @@ async function pdfLines(data: Buffer): Promise<Line[]> {
   return out;
 }
 
-/** The value printed under a header such as "Invoice Number": the next line's cell nearest in x. */
+/** The value printed under a header such as "Invoice Number": the next line's cell nearest in x.
+ *  Headers are tried in order, so the first one is preferred wherever it appears. */
 function valueUnder(lines: Line[], ...headers: string[]): string | null {
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9#]/g, "");
-  for (let i = 0; i < lines.length - 1; i++) {
-    for (const c of lines[i].cells) {
-      if (headers.some((h) => norm(c.s) === norm(h))) {
-        const next = lines[i + 1].cells;
-        if (!next.length) continue;
-        const best = next.reduce((a, b) => (Math.abs(b.x - c.x) < Math.abs(a.x - c.x) ? b : a));
-        return best.s;
-      }
-      // "Invoice Number: 123" on one line
-      for (const h of headers) {
+  for (const h of headers) {
+    for (let i = 0; i < lines.length; i++) {
+      for (const c of lines[i].cells) {
         const t = c.s.trim();
-        if (t.toLowerCase().startsWith(h.toLowerCase()) && /^[\s:#]+\S+$/.test(t.slice(h.length)) && /[:#]/.test(t.slice(h.length))) {
-          return t.slice(h.length).replace(/^[\s:#]+/, "");
+        if (norm(t) === norm(h) && i + 1 < lines.length) {
+          const next = lines[i + 1].cells;
+          if (!next.length) continue;
+          const best = next.reduce((a, b) => (Math.abs(b.x - c.x) < Math.abs(a.x - c.x) ? b : a));
+          return best.s;
+        }
+        // "Invoice Number: 123" in one cell
+        const rest = t.slice(h.length);
+        if (t.toLowerCase().startsWith(h.toLowerCase()) && /^[\s:#]+\S+$/.test(rest) && /[:#]/.test(rest)) {
+          return rest.replace(/^[\s:#]+/, "");
         }
       }
     }
@@ -77,7 +79,11 @@ export function parsePdfLines(lines: Line[]): ParsedInvoice {
   const items: InvoiceItem[] = [];
   let cur: InvoiceItem | null = null;
   for (const l of lines) {
-    const cells = l.cells.map((c) => c.s);
+    // "1 EA" (in one cell or two) counts as the quantity 1.
+    const cells = l.cells
+      .map((c) => c.s)
+      .flatMap((c) => (/^\d+\s+(EA|PC|PCS|EACH|UN|UNITS?)$/i.test(c) ? [c.replace(/\s+\S+$/, "")] : [c]))
+      .filter((c, i, all) => !(/^(EA|PC|PCS|EACH|UN|UNITS?)$/i.test(c) && i > 0 && /^\d+$/.test(all[i - 1])));
     const text = cells.join(" ");
     const last = cells[cells.length - 1];
     const prev = cells[cells.length - 2];
@@ -114,7 +120,7 @@ export function parsePdfLines(lines: Line[]): ParsedInvoice {
     if (/subtotal|total amount/i.test(text)) cur = null;
   }
   return {
-    invoiceNumber: valueUnder(lines, "Invoice Number", "Invoice No", "Invoice #"),
+    invoiceNumber: valueUnder(lines, "Invoice Number", "Invoice No", "Invoice #", "Order Number", "Order No"),
     poNumber: valueUnder(lines, "Purchase Order Number", "PO Number", "Customer PO", "PO #", "Your Order", "Customer Reference"),
     items,
     text: lines.map((l) => l.cells.map((c) => c.s).join(" ")).join("\n"),
@@ -162,8 +168,55 @@ export function lineTokens(upc: string | null, brandCodes: string[] | null, row:
   return t;
 }
 
-/** Index of the invoice item for each PO line (by any shared code), each item used once. */
-export function matchItems(lines: { id: string; tokens: Set<string> }[], items: InvoiceItem[]): Record<string, number> {
+/** Letters and digits only, upper case, accents and other non-ASCII characters dropped. */
+function asciiKey(s: string): string {
+  return s.normalize("NFKD").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+/** The model name appears in the description, allowing one missing letter (names with ʻokina often lose one). */
+function modelIn(model: string, desc: string): boolean {
+  const m = asciiKey(model);
+  const d = asciiKey(desc);
+  if (m.length < 3) return false;
+  if (d.includes(m)) return true;
+  if (m.length < 5) return false;
+  for (let i = 0; i + m.length + 1 <= d.length; i++) {
+    const w = d.slice(i, i + m.length + 1);
+    for (let k = 0; k < w.length; k++) if (w.slice(0, k) + w.slice(k + 1) === m) return true;
+  }
+  return false;
+}
+
+const STOP = new Set(["LENS", "WITH", "AND", "THE", "SUNGLASSES", "OPTICAL"]);
+
+/** Does word a stand for word b? Equal, a prefix of 3+ letters, or an abbreviation (BLK for BLACK). */
+function wordFits(a: string, b: string): boolean {
+  if (a === b) return true;
+  const [s, l] = a.length <= b.length ? [a, b] : [b, a];
+  if (s.length >= 3 && l.startsWith(s)) return true;
+  if (s.length >= 2 && s[0] === l[0]) {
+    let j = 0;
+    for (const ch of l) if (ch === s[j]) j++;
+    return j === s.length;
+  }
+  return false;
+}
+
+function words(s: string): string[] {
+  return s
+    .normalize("NFKD")
+    .toUpperCase()
+    .split(/[^A-Z]+/)
+    .filter((w) => w.length >= 3 && !STOP.has(w));
+}
+
+export type MatchLine = { id: string; tokens: Set<string>; model?: string | null; color?: string | null };
+
+/**
+ * Index of the invoice item for each PO line, each item used once. First by any shared code (UPC or brand
+ * code); then, for lines still open, by the model name in the item's description and the most color words.
+ */
+export function matchItems(lines: MatchLine[], items: InvoiceItem[]): Record<string, number> {
   const used = new Set<number>();
   const out: Record<string, number> = {};
   for (const l of lines) {
@@ -173,5 +226,47 @@ export function matchItems(lines: { id: string; tokens: Set<string> }[], items: 
       used.add(i);
     }
   }
+  for (const l of lines) {
+    if (out[l.id] !== undefined || !l.model) continue;
+    const colorWords = words(l.color ?? "");
+    let best = -1;
+    let bestScore = -1;
+    items.forEach((it, idx) => {
+      if (used.has(idx) || !modelIn(l.model!, it.description)) return;
+      const dw = words(it.description);
+      const score = colorWords.filter((w) => dw.some((d) => wordFits(w, d))).length;
+      if (score > bestScore) {
+        best = idx;
+        bestScore = score;
+      }
+    });
+    if (best >= 0) {
+      out[l.id] = best;
+      used.add(best);
+    }
+  }
   return out;
+}
+
+/** A PO line ready for matching: its codes, plus model and color from the customer's row (their column names,
+ *  or the usual ones). */
+export function matchLine(
+  id: string,
+  upc: string | null,
+  brandCodes: string[] | null,
+  row: Record<string, string> | null,
+  cols: { model?: string | null; color?: string | null } | null,
+): MatchLine {
+  const pick = (name: string | null | undefined, ...fallbacks: string[]) => {
+    if (!row) return null;
+    if (name && row[name]) return row[name];
+    const key = Object.keys(row).find((k) => fallbacks.includes(k.toUpperCase().replace(/[^A-Z]/g, "")));
+    return key ? row[key] : null;
+  };
+  return {
+    id,
+    tokens: lineTokens(upc, brandCodes, row),
+    model: pick(cols?.model, "MODEL", "STYLE", "STYLENAME"),
+    color: [pick(cols?.color, "FRAMECOLOR", "COLOR", "COLOUR"), pick(null, "LENSCOLOR", "LENS")].filter(Boolean).join(" / "),
+  };
 }

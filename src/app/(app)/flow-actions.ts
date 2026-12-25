@@ -88,6 +88,19 @@ async function importNow(
   errorPath: string,
 ) {
   const supabase = await createClient();
+  // The same PO uploaded again: show the one already in the system instead of a bare "already exists".
+  const { data: existing } = await supabase
+    .from("customer_pos")
+    .select("id")
+    .eq("customer_id", customerId)
+    .eq("po_number", poNumber.trim())
+    .maybeSingle();
+  if (existing) {
+    back(
+      `/orders/${existing.id}`,
+      `Customer PO ${poNumber.trim()} is already in the system (below). To upload it again as a separate order, give it a different PO number.`,
+    );
+  }
   const doc = await loadDocument(supabase, docId);
   if (!doc) back("/orders/new", "The uploaded file was not found. Upload it again.");
   const table = await readTable(doc!.data, doc!.file_name);
