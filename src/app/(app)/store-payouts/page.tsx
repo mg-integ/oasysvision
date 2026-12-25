@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { DeleteButton } from "@/components/delete-button";
 import { Flash } from "@/components/flash";
 import { SubmitButton } from "@/components/submit-button";
 import { CardHead, Empty, PageHead, todayISO, Table } from "@/components/ui";
+import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { date, label } from "@/lib/format";
 import { money } from "@/lib/money";
@@ -12,6 +14,7 @@ export const metadata = { title: "Store payouts" };
 export default async function StorePayoutsPage({ searchParams }: PageProps<"/store-payouts">) {
   const sp = await searchParams;
   const storeId = typeof sp.store === "string" ? sp.store : "";
+  const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
   const [{ data: balances }, { data: lines }, { data: recent }] = await Promise.all([
     supabase.from("v_store_balances").select("*").order("store"),
@@ -22,7 +25,7 @@ export default async function StorePayoutsPage({ searchParams }: PageProps<"/sto
       .from("store_payouts")
       .select("id, paid_on, method, amount::text, reference, stores(name)")
       .order("paid_on", { ascending: false })
-      .limit(30),
+      .limit(100),
   ]);
 
   return (
@@ -148,6 +151,7 @@ export default async function StorePayoutsPage({ searchParams }: PageProps<"/sto
                 <th>Method</th>
                 <th>Reference</th>
                 <th className="num">Amount</th>
+                {canDelete && <th aria-label="Delete" />}
               </tr>
             </thead>
             <tbody>
@@ -158,6 +162,11 @@ export default async function StorePayoutsPage({ searchParams }: PageProps<"/sto
                   <td>{label(p.method)}</td>
                   <td>{p.reference}</td>
                   <td className="num">{money(p.amount)}</td>
+                  {canDelete && (
+                    <td className="act">
+                      <DeleteButton iconOnly kind="payout" id={p.id} name={`Payout of ${date(p.paid_on)}`} />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

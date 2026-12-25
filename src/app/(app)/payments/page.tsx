@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { DeleteButton } from "@/components/delete-button";
 import { Flash } from "@/components/flash";
 import { SubmitButton } from "@/components/submit-button";
 import { CardHead, Empty, PageHead, todayISO, Table } from "@/components/ui";
+import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { date, label } from "@/lib/format";
 import { money } from "@/lib/money";
@@ -12,6 +14,7 @@ export const metadata = { title: "Customer payments" };
 export default async function PaymentsPage({ searchParams }: PageProps<"/payments">) {
   const sp = await searchParams;
   const customerId = typeof sp.customer === "string" ? sp.customer : "";
+  const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
   const [{ data: customers }, { data: open }, { data: recent }] = await Promise.all([
     supabase.from("customers").select("id, company_name").order("company_name"),
@@ -22,7 +25,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
       .from("customer_payments")
       .select("id, received_on, method, amount::text, card_surcharge::text, reference, customers(company_name)")
       .order("received_on", { ascending: false })
-      .limit(30),
+      .limit(100),
   ]);
 
   return (
@@ -136,6 +139,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
                 <th>Reference</th>
                 <th className="num">Amount</th>
                 <th className="num">Surcharge</th>
+                {canDelete && <th aria-label="Delete" />}
               </tr>
             </thead>
             <tbody>
@@ -147,6 +151,11 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
                   <td>{p.reference}</td>
                   <td className="num">{money(p.amount)}</td>
                   <td className="num">{p.card_surcharge !== "0.00" ? money(p.card_surcharge) : ""}</td>
+                  {canDelete && (
+                    <td className="act">
+                      <DeleteButton iconOnly kind="payment" id={p.id} name={`Payment of ${date(p.received_on)}`} />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

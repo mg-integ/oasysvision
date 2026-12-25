@@ -1,23 +1,34 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DeleteButton } from "@/components/delete-button";
 import { Flash } from "@/components/flash";
+import { SubmitButton } from "@/components/submit-button";
 import { Badge, CardHead, Empty, PageHead, Table } from "@/components/ui";
+import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 import { money, pct } from "@/lib/money";
+import { createMissingBrandPos } from "../../delete-actions";
 
 export default async function OrderPage({ params, searchParams }: PageProps<"/orders/[id]">) {
   const { id } = await params;
+  const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
-  const [{ data: po }, { data: brandPos }, { data: invoices }] = await Promise.all([
+  const [{ data: po }, { data: brandPos }, { data: invoices }, { data: poLines }] = await Promise.all([
     supabase.from("customer_pos").select("*, customers(company_name), stores(name), documents(id, file_name)").eq("id", id).single(),
     supabase.from("v_brand_pos").select("*").eq("customer_po_id", id).order("our_po_number"),
     supabase.from("v_invoices").select("*").eq("customer_po_id", id).order("invoice_number"),
+    supabase.from("customer_po_lines").select("quantity, brand_po_lines(id)").eq("customer_po_id", id),
   ]);
   if (!po) notFound();
   const customer = (po.customers as unknown as { company_name: string } | null)?.company_name;
   const store = (po.stores as unknown as { name: string } | null)?.name;
   const doc = po.documents as unknown as { id: string; file_name: string } | null;
+
+  // Frames whose brand PO was deleted (or never made). One brand PO line per order line, so this is an object or null.
+  const loose = (poLines ?? [])
+    .filter((l) => (Array.isArray(l.brand_po_lines) ? l.brand_po_lines.length === 0 : !l.brand_po_lines))
+    .reduce((s, l) => s + l.quantity, 0);
 
   return (
     <>
@@ -36,11 +47,22 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
             )}
           </>
         }
-      />
+      >
+        {canDelete && <DeleteButton kind="customer_po" id={id} name={`Customer PO ${po.po_number}`} after="/orders" />}
+      </PageHead>
       <Flash searchParams={searchParams} />
 
       <div className="card">
-        <CardHead title="Brand POs" note="One per brand. Download the file, send it to the brand, then mark it submitted." />
+        <CardHead title="Brand POs" note="One per brand. Download the file, send it to the brand, then mark it submitted.">
+          {loose > 0 && (
+            <form action={createMissingBrandPos}>
+              <input type="hidden" name="customer_po_id" value={id} />
+              <SubmitButton className="secondary">
+                Create brand POs for {loose} frame{loose === 1 ? "" : "s"} without one
+              </SubmitButton>
+            </form>
+          )}
+        </CardHead>
         {brandPos?.length ? (
           <Table>
             <thead>

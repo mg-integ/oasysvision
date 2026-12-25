@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DeleteButton } from "@/components/delete-button";
 import { Flash } from "@/components/flash";
 import { Icon } from "@/components/icons";
 import { SubmitButton } from "@/components/submit-button";
 import { Badge, CardHead, Empty, PageHead, todayISO, Table } from "@/components/ui";
+import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 import { money, pct } from "@/lib/money";
@@ -12,6 +14,7 @@ import { LinesForm } from "./lines-form";
 
 export default async function BrandPoPage({ params, searchParams }: PageProps<"/brand-pos/[id]">) {
   const { id } = await params;
+  const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
   const [{ data: bpo }, { data: lines }, { data: receivings }] = await Promise.all([
     supabase.from("v_brand_pos").select("*").eq("id", id).single(),
@@ -50,7 +53,11 @@ export default async function BrandPoPage({ params, searchParams }: PageProps<"/
             </Link>
           </>
         }
-      />
+      >
+        {canDelete && (
+          <DeleteButton kind="brand_po" id={id} name={`Brand PO ${bpo.our_po_number}`} after={`/orders/${bpo.customer_po_id}`} />
+        )}
+      </PageHead>
       <Flash searchParams={searchParams} />
 
       {newFlow && (
