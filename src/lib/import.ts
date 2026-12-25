@@ -53,7 +53,14 @@ export function poNumberFromFileName(name: string): string | null {
   return m ? m[1] : null;
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+/** Compare key for brand names: "CHLOE" = "Chloé", "Dolce and Gabbana" = "Dolce & Gabbana". */
+const norm = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/&/g, "and")
+    .replace(/[^a-z0-9]/g, "");
 
 export type ImportLine = {
   brand_id: string;
@@ -66,8 +73,8 @@ export type ImportLine = {
 };
 
 /**
- * Builds the lines for ov_import_customer_po. Brands are matched by name, ignoring case, spaces and
- * punctuation ("RAY BAN" = "Ray-Ban"). Rows without a quantity are skipped.
+ * Builds the lines for ov_import_customer_po. Brands are matched by name, ignoring case, accents,
+ * spaces and punctuation ("RAY BAN" = "Ray-Ban"). Rows without a quantity are skipped.
  */
 export function buildLines(
   table: Table,
