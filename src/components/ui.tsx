@@ -62,6 +62,11 @@ export function Badge({ value, kind, text }: { value: string; kind?: string; tex
   return <span className={`badge ${kind ?? value}`}>{text ?? label(value)}</span>;
 }
 
+/** An invoice's status: once emailed it says so, until money comes in. */
+export function InvoiceBadge({ status, emailedAt }: { status: string; emailedAt: string | null }) {
+  return <Badge value={status === "issued" && emailedAt ? "emailed" : status} />;
+}
+
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>;
 }

@@ -239,6 +239,19 @@ export async function saveCompany(form: FormData) {
   done("/settings", "Company details saved.");
 }
 
+export async function saveInvoiceEmail(form: FormData) {
+  await requireInternal();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("company_settings")
+    .update({ auto_email_invoices: form.get("auto_email_invoices") === "on" })
+    .eq("id", str(form, "id")!)
+    .select("id");
+  if (error) back("/settings", dbMessage(error));
+  if (!data?.length) back("/settings", "Only the owner or partner can change these.");
+  done("/settings", "Invoice email setting saved.");
+}
+
 export async function addSplit(form: FormData) {
   await requireInternal();
   const supabase = await createClient();

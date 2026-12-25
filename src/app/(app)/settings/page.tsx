@@ -5,9 +5,10 @@ import { SubmitButton } from "@/components/submit-button";
 import { CardHead, Empty, PageHead, Table } from "@/components/ui";
 import { isAdmin, requireInternal } from "@/lib/auth";
 import { label } from "@/lib/format";
+import { mailFrom, mailReady } from "@/lib/mailer";
 import { pct } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
-import { addSplit, addTaxRate, saveCompany, setRole } from "../record-actions";
+import { addSplit, addTaxRate, saveCompany, saveInvoiceEmail, setRole } from "../record-actions";
 
 export const metadata = { title: "Settings" };
 
@@ -175,6 +176,31 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
             {admin && (
               <div>
                 <SubmitButton>Save company details</SubmitButton>
+              </div>
+            )}
+          </form>
+        )}
+      </div>
+
+      <div className="card">
+        <CardHead
+          title="Emailing invoices"
+          note={
+            mailReady()
+              ? `Invoices go out from ${mailFrom()} with the PDF attached. Replies come back there.`
+              : "The office mailbox isn't connected yet, so nothing is emailed."
+          }
+        />
+        {company && (
+          <form action={saveInvoiceEmail} className="form">
+            <input type="hidden" name="id" value={company.id} />
+            <label className="check">
+              <input type="checkbox" name="auto_email_invoices" defaultChecked={company.auto_email_invoices} disabled={!admin} />
+              Email each invoice to the customer as soon as it&apos;s issued
+            </label>
+            {admin && (
+              <div>
+                <SubmitButton>Save</SubmitButton>
               </div>
             )}
           </form>

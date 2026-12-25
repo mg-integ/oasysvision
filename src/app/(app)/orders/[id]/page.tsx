@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { DeleteButton } from "@/components/delete-button";
 import { Flash } from "@/components/flash";
 import { SubmitButton } from "@/components/submit-button";
-import { Badge, CardHead, Empty, PageHead, Table } from "@/components/ui";
+import { Badge, CardHead, Empty, InvoiceBadge, PageHead, Table } from "@/components/ui";
 import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
@@ -136,7 +136,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
                   <td>{date(i.invoice_date)}</td>
                   <td>{date(i.due_date)}</td>
                   <td>
-                    <Badge value={i.status} />
+                    <InvoiceBadge status={i.status} emailedAt={i.emailed_at} />
                   </td>
                   <td className="num">{money(i.total)}</td>
                   <td className="num">{money(i.balance)}</td>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Flash } from "@/components/flash";
-import { Badge, CardHead, Empty, PageHead, Stat, Table } from "@/components/ui";
+import { Badge, CardHead, Empty, InvoiceBadge, PageHead, Stat, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 import { money } from "@/lib/money";
@@ -80,7 +80,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
                     {i.days_overdue > 0 && i.aging_bucket !== "paid" && <Badge value="bad" text={`${i.days_overdue} days late`} />}
                   </td>
                   <td>
-                    <Badge value={i.status} />
+                    <InvoiceBadge status={i.status} emailedAt={i.emailed_at} />
                   </td>
                   <td className="num">{money(i.total)}</td>
                   <td className="num">{money(i.balance)}</td>
