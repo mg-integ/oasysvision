@@ -8,6 +8,7 @@ import { requireInternal } from "@/lib/auth";
 import { back, dbMessage, done, str } from "@/lib/actions";
 import { loadDocument, saveDocument } from "@/lib/documents";
 import { buildLines, poNumberFromFileName, savedColumnsFit, type ImportColumns } from "@/lib/import";
+import { lineLabel } from "@/lib/format";
 import { parseAmount } from "@/lib/money";
 import { readTable, type ColumnRule } from "@/lib/sheets";
 import { createClient } from "@/lib/supabase/server";
@@ -136,18 +137,28 @@ export async function submitBrandPo(form: FormData) {
   done(`/brand-pos/${id}`, "Marked submitted. When the brand confirms, mark each line's status.");
 }
 
+/** Saves every line's status. "Mark all" and the buttons for the ticked lines override what the lines show. */
 export async function saveLineStatuses(form: FormData) {
   await requireInternal();
   const supabase = await createClient();
   const id = str(form, "brand_po_id")!;
   const all = str(form, "set_all");
+  const bulk = str(form, "set_selected");
+  const selected = new Set(bulk ? form.getAll("selected").map(String) : []);
   const lines = form
     .getAll("line")
     .map(String)
-    .map((lineId) => ({ brand_po_line_id: lineId, status: all ?? str(form, `status_${lineId}`) ?? "pending", note: str(form, `note_${lineId}`) }));
+    .map((lineId) => ({
+      brand_po_line_id: lineId,
+      status: all ?? (selected.has(lineId) ? bulk : str(form, `status_${lineId}`)) ?? "pending",
+      note: str(form, `note_${lineId}`),
+    }));
   const { error } = await supabase.rpc("ov_set_line_statuses", { p_brand_po_id: id, p_lines: lines });
   if (error) back(`/brand-pos/${id}`, dbMessage(error));
-  done(`/brand-pos/${id}`, "Line statuses saved.");
+  done(
+    `/brand-pos/${id}`,
+    selected.size ? `${selected.size} item${selected.size === 1 ? "" : "s"} changed to ${lineLabel(bulk)}.` : "Line statuses saved.",
+  );
 }
 
 export async function saveBrandPoPricing(form: FormData) {

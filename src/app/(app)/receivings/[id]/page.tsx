@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DeleteButton } from "@/components/delete-button";
 import { Flash } from "@/components/flash";
 import { SubmitButton } from "@/components/submit-button";
 import { Badge, CardHead, PageHead, todayISO, Table } from "@/components/ui";
+import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 import { money } from "@/lib/money";
@@ -19,6 +21,7 @@ type Line = {
 
 export default async function ReceivingPage({ params, searchParams }: PageProps<"/receivings/[id]">) {
   const { id } = await params;
+  const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
   const [{ data: r }, { data: linesRaw }] = await Promise.all([
     supabase.from("v_receivings").select("*").eq("id", id).single(),
@@ -47,7 +50,11 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
             </Link>
           </>
         }
-      />
+      >
+        {canDelete && (
+          <DeleteButton kind="shipment" id={id} name={`Shipment of ${date(r.received_on)}`} after={`/brand-pos/${r.brand_po_id}`} />
+        )}
+      </PageHead>
       <Flash searchParams={searchParams} />
       <div className="card">
         <Table>

@@ -135,6 +135,18 @@ td .note { margin-top: 1px; }
 td select, td input { padding-block: 5px; min-height: 32px; }
 tr.total td { font-weight: 600; color: var(--ink); }
 tr.muted td { color: var(--muted); }
+th.tick, td.tick { width: 1px; padding-right: 0; }
+tr.picked td, tr.picked:hover td { background: var(--blue-soft); }
+tr.group td, tr.group th { background: var(--bg); }
+tr.group th { color: var(--ink); font-weight: 600; }
+tr.group th:not(:first-child) { padding-left: 12px; }
+tr.group .note { font-weight: 400; margin-left: 6px; }
+/* Stays in view at the bottom of the screen while a long list is being ticked. */
+.bulk {
+  position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #fff; border-top: 1px solid var(--line-strong);
+  margin: 16px calc(var(--pad) * -1) calc(var(--pad) * -1); padding: 12px var(--pad); border-radius: 0 0 var(--radius) var(--radius);
+}
+.bulk > span { color: var(--ink); font-weight: 500; margin-right: 4px; }
 .empty { color: var(--muted); padding: 28px 0; text-align: center; }
 .po-list { display: grid; gap: 6px; }
 .po-list > div { display: flex; gap: 10px; align-items: center; white-space: nowrap; }
@@ -174,6 +186,7 @@ input[type="date"] { height: 36px; }
 input.qty { width: 76px; }
 input.amt { width: 100%; }
 td input.amt { width: 120px; text-align: right; }
+td input.line-note { width: 100%; min-width: 120px; }
 textarea { min-height: 72px; resize: vertical; }
 label.check { display: flex; align-items: flex-start; gap: 9px; font-weight: 400; }
 label.check input { margin-top: 2px; }
@@ -191,6 +204,10 @@ button.small, .btn.small { padding: 4px 10px; font-size: 13px; }
 .head .actions button.small { padding: 7px 14px; font-size: 14px; }
 button.ghost { background: none; color: var(--muted); padding: 6px; }
 button.ghost:hover { background: var(--bg); color: var(--ink); }
+button.danger, button.danger:hover { color: var(--bad); }
+button.danger-solid { background: var(--bad); }
+button.danger-solid:hover { background: #8f1d17; }
+td.act { width: 1%; text-align: right; padding-block: 4px; }
 button:disabled { opacity: .6; cursor: default; }
 button[data-pending="true"]::before {
   content: ""; width: 13px; height: 13px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite;
@@ -205,6 +222,11 @@ dialog[open] { animation: rise .16s ease-out; }
 dialog .dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 16px 24px; border-bottom: 1px solid var(--line); }
 dialog .dialog-head h2 { font-size: 16px; margin: 0; }
 dialog .dialog-body { padding: 20px 24px 24px; }
+dialog.confirm { width: min(500px, calc(100vw - 32px)); text-align: left; white-space: normal; }
+dialog.confirm p { margin: 0 0 12px; }
+dialog.confirm ul { margin: 0 0 14px; padding-left: 18px; max-height: 40vh; overflow-y: auto; }
+dialog.confirm li { margin: 4px 0; }
+dialog.confirm .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 
 /* ---------- Messages, badges ---------- */
 .flash { display: flex; gap: 10px; align-items: flex-start; padding: 11px 14px; border-radius: var(--radius); margin-bottom: 20px; border: 1px solid; }

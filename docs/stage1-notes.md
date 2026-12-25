@@ -47,3 +47,13 @@ Decided by the owner:
 - Stage 2: rebate screens, returns, inventory, monthly statements, dashboard, Excel export, emailing invoices.
 - Stage 3: file upload for POs and invoices (with a person confirming extracted data), barcode scanning, store
   screens, accounting export.
+
+## Deleting records (25 December 2026)
+
+The owner asked to be able to delete POs, invoices and the rest. This replaces the older rule that issued
+invoices and payments could only be corrected.
+
+- A record takes what was made from it: customer PO, brand POs, shipments, invoices, credit notes.
+- A customer payment or store payout stops the delete; it has to be deleted first, on its own.
+- Deleting a brand PO keeps the customer PO's frames; the brand PO can be created again from the customer PO.
+- Only the owner and partner can delete. Numbers are not reused, and deleted rows stay in the audit history.

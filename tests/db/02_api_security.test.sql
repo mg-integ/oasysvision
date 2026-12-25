@@ -23,6 +23,8 @@ begin
   perform test.raises('store viewer cannot upload orders',
     $q$select public.ov_import_customer_po(gen_random_uuid(), gen_random_uuid(), 'X', current_date, null, '[]', '[]')$q$, 'Only the owner');
   perform test.eq('store viewer sees no uploaded files', (select count(*) from public.documents), 0::bigint);
+  perform test.raises('store viewer cannot preview a delete',
+    $q$select public.ov_delete_preview('invoice', gen_random_uuid())$q$, 'Only the owner');
   perform test.raises('store viewer cannot edit stores', $q$insert into public.stores (name) values ('Hack')$q$, 'row-level security');
 end $$;
 rollback;
@@ -59,6 +61,11 @@ begin
   perform test.raises('nobody writes profit lines directly',
     $q$insert into public.profit_lines (entry_date) values (current_date)$q$, '');
   perform test.raises('nobody writes the audit history', $q$insert into public.audit_log (table_name, action) values ('x', 'INSERT')$q$, 'permission denied');
+  perform test.raises('staff cannot delete records',
+    $q$select public.ov_delete_record('invoice', (select id from public.customer_invoices limit 1), '')$q$, 'Only the owner or partner');
+  delete from public.customer_pos;
+  get diagnostics v_count = row_count;
+  perform test.eq('nobody deletes orders directly', v_count, 0);
   perform test.eq('staff cannot read the audit history', (select count(*) from public.audit_log), 0::bigint);
 end $$;
 rollback;
@@ -74,5 +81,7 @@ begin
   update public.partner_split_terms set note = 'checked';
   get diagnostics v_count = row_count;
   perform test.eq('owner can edit the split terms', v_count, 1);
+  perform test.raises('owner reaches the delete rules through the API',
+    $q$select public.ov_delete_record('invoice', (select id from public.customer_invoices limit 1), '')$q$, '');
 end $$;
 rollback;
