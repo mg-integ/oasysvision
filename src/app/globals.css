@@ -336,6 +336,29 @@ details[open] > summary::before { rotate: 45deg; }
 .sheet { background: #fff; min-height: 100vh; }
 .sheet > div { max-width: 820px; margin: 0 auto; padding: 40px 24px; }
 
+.invoice-doc .pay-link { overflow-wrap: anywhere; }
+
+/* ---------- The customer's pay page ---------- */
+.pay { max-width: 820px; margin: 0 auto; padding: 32px 16px 56px; }
+.pay-box { max-width: 480px; margin: 0 auto 24px; display: grid; gap: 18px; padding: 24px; }
+.pay-head { text-align: center; }
+.pay-head h1 { font-size: 16px; }
+.pay-amount { font-size: 34px; font-weight: 600; letter-spacing: -.025em; color: var(--ink); font-variant-numeric: tabular-nums; margin-top: 4px; }
+.pay-methods { display: grid; gap: 8px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.pay-methods label { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius); cursor: pointer; font-size: 14px; }
+.pay-methods label:has(:checked) { border-color: var(--blue); background: var(--blue-soft); }
+.pay-methods input { width: 16px; height: 16px; min-height: 0; margin: 0; accent-color: var(--blue); flex: none; }
+.pay-methods label > span { flex: 1; min-width: 0; }
+.pay-methods .note { display: block; font-weight: 400; }
+.pay-methods .total { color: var(--ink); font-variant-numeric: tabular-nums; }
+.pay-box button, .pay-box .btn { min-height: 42px; }
+.pay-box [hidden] { display: none; }
+.pay-error { color: var(--bad); margin: 0; }
+.pay-notice { display: flex; gap: 10px; padding: 14px; border-radius: var(--radius); background: var(--bg); border: 1px solid var(--line); }
+.pay-notice .icon { margin-top: 3px; color: var(--warn); }
+.pay-notice.ok .icon { color: var(--ok); }
+.pay-notice .pre { white-space: pre-line; }
+
 @media (max-width: 1080px) {
   .split { grid-template-columns: minmax(0, 1fr); }
 }

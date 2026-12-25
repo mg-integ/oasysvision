@@ -6,8 +6,10 @@ import { CardHead, Empty, PageHead, Table } from "@/components/ui";
 import { isAdmin, requireInternal } from "@/lib/auth";
 import { label } from "@/lib/format";
 import { pct } from "@/lib/money";
+import { formatStateCaps } from "@/lib/pay";
+import { stripeReady } from "@/lib/stripe";
 import { createClient } from "@/lib/supabase/server";
-import { addSplit, addTaxRate, saveCompany, setRole } from "../record-actions";
+import { addSplit, addTaxRate, saveCompany, saveOnlinePayments, setRole } from "../record-actions";
 
 export const metadata = { title: "Settings" };
 
@@ -175,6 +177,57 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
             {admin && (
               <div>
                 <SubmitButton>Save company details</SubmitButton>
+              </div>
+            )}
+          </form>
+        )}
+      </div>
+
+      <div className="card">
+        <CardHead
+          title="Online payments"
+          note={
+            <>
+              Customers pay from a link on the invoice: by bank account with no fee, or by credit card with the card fee added to
+              their total. {stripeReady() ? "Stripe is connected." : "Stripe isn't connected yet, so customers can't pay online."}
+            </>
+          }
+        />
+        {company && (
+          <form action={saveOnlinePayments} className="form">
+            <input type="hidden" name="id" value={company.id} />
+            <label className="check">
+              <input type="checkbox" name="online_payments_enabled" defaultChecked={company.online_payments_enabled} disabled={!admin} />
+              Let customers pay invoices online
+            </label>
+            <div className="row">
+              <label>
+                Our state
+                <input name="home_state" maxLength={2} placeholder="NY" defaultValue={company.home_state ?? ""} disabled={!admin} />
+              </label>
+              <label>
+                Stripe&apos;s card rate %
+                <input name="card_cost_pct" inputMode="decimal" defaultValue={company.card_cost_pct} disabled={!admin} />
+              </label>
+              <label>
+                Plus, per payment $
+                <input name="card_cost_fixed" inputMode="decimal" defaultValue={company.card_cost_fixed} disabled={!admin} />
+              </label>
+              <label className="wide">
+                States that limit the fee (most allowed, in %)
+                <input name="card_fee_state_caps" defaultValue={formatStateCaps(company.card_fee_state_caps)} disabled={!admin} />
+              </label>
+            </div>
+            <p className="note">
+              The fee is never more than Stripe charges you, 3%, or the state&apos;s limit. 0 means the state doesn&apos;t allow a fee.
+            </p>
+            <label className="check">
+              <input type="checkbox" name="cards_without_fee" defaultChecked={company.cards_without_fee} disabled={!admin} />
+              Also take cards that can&apos;t be charged the fee (debit, prepaid, and states set to 0). You pay the cost of those.
+            </label>
+            {admin && (
+              <div>
+                <SubmitButton>Save online payments</SubmitButton>
               </div>
             )}
           </form>

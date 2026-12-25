@@ -51,12 +51,15 @@ export function InvoiceDocument({
   company,
   billTo,
   notes,
+  payUrl,
 }: {
   inv: InvoiceDoc;
   lines: InvoiceDocLine[];
   company: Company | null;
   billTo: BillTo;
   notes?: string | null;
+  /** The customer's online payment page. Shown while money is owed. */
+  payUrl?: string | null;
 }) {
   const sums: [string, string][] = [
     ["Total frames", String(lines.reduce((n, l) => n + l.quantity, 0))],
@@ -143,6 +146,14 @@ export function InvoiceDocument({
         </div>
       </dl>
       {notes && <p className="doc-notes pre">{notes}</p>}
+      {owed && payUrl && (
+        <div className="doc-foot">
+          <div className="note">Pay online by bank account (no fee) or credit card (card fee may apply)</div>
+          <a className="pay-link" href={payUrl}>
+            {payUrl}
+          </a>
+        </div>
+      )}
       {owed && company?.payment_instructions && (
         <div className="doc-foot">
           <div className="note">Payment instructions</div>

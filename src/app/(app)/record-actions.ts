@@ -6,6 +6,7 @@
 import { requireInternal } from "@/lib/auth";
 import { back, dbMessage, done, str } from "@/lib/actions";
 import { parseAmount } from "@/lib/money";
+import { parseStateCaps } from "@/lib/pay";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 
@@ -237,6 +238,35 @@ export async function saveCompany(form: FormData) {
     .eq("id", str(form, "id")!);
   if (error) back("/settings", dbMessage(error));
   done("/settings", "Company details saved.");
+}
+
+export async function saveOnlinePayments(form: FormData) {
+  await requireInternal();
+  const enabled = form.get("online_payments_enabled") === "on";
+  const state = str(form, "home_state")?.toUpperCase() ?? null;
+  const pct = parseAmount(form.get("card_cost_pct"));
+  const fixed = parseAmount(form.get("card_cost_fixed"));
+  const caps = parseStateCaps(str(form, "card_fee_state_caps") ?? "");
+  if (state && !/^[A-Z]{2}$/.test(state)) back("/settings", "Enter your state as two letters, like NY.");
+  if (enabled && !state) back("/settings", "Enter your state first. Its rules decide the card fee.");
+  if (!pct || !fixed) back("/settings", "Enter Stripe's card rate and the amount per payment.");
+  if (!caps) back("/settings", "Write the state limits like this: CT 0, CO 2");
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("company_settings")
+    .update({
+      online_payments_enabled: enabled,
+      home_state: state,
+      card_cost_pct: pct,
+      card_cost_fixed: fixed,
+      card_fee_state_caps: caps,
+      cards_without_fee: form.get("cards_without_fee") === "on",
+    })
+    .eq("id", str(form, "id")!)
+    .select("id");
+  if (error) back("/settings", dbMessage(error));
+  if (!data?.length) back("/settings", "Only the owner or partner can change these.");
+  done("/settings", "Online payment settings saved.");
 }
 
 export async function addSplit(form: FormData) {

@@ -31,7 +31,7 @@ async function PrintInvoiceBody({ params }: PageProps<"/print/invoices/[id]">) {
         <div className="noprint sheet-bar">
           <PrintButton />
         </div>
-        <InvoiceDocument inv={data.inv} lines={data.lines} company={data.company} billTo={data.billTo} notes={data.notes} />
+        <InvoiceDocument inv={data.inv} lines={data.lines} company={data.company} billTo={data.billTo} notes={data.notes} payUrl={data.payUrl} />
       </div>
     </div>
   );
