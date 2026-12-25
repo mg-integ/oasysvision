@@ -39,11 +39,28 @@ export type Company = {
 };
 export type BillTo = { company_name: string; billing_address: string | null; ship_to_address: string | null; ship_to_state: string };
 
-const isNonZero = (amount: string) => /[1-9]/.test(amount);
+export const isNonZero = (amount: string) => /[1-9]/.test(amount);
 
 /** The state on its own line, unless the address already ends with it ("Brooklyn, NY 11219"). */
-const stateLine = (address: string | null, state: string) =>
+export const stateLine = (address: string | null, state: string) =>
   address && new RegExp(`\\b${state}\\b(\\s+\\d{5}(-\\d{4})?)?\\s*$`).test(address) ? null : state;
+
+/** The lines above the amount due, and what that amount is called. */
+export function invoiceSums(inv: InvoiceDoc, lines: InvoiceDocLine[]) {
+  const sums: [string, string][] = [
+    ["Total frames", String(lines.reduce((n, l) => n + l.quantity, 0))],
+    ["Subtotal", money(inv.subtotal)],
+    ["Shipping", money(inv.shipping_amount)],
+    [`Sales tax ${pct(inv.tax_rate_pct)}`, money(inv.tax_amount)],
+  ];
+  const credited = isNonZero(inv.credited);
+  const paid = isNonZero(inv.paid);
+  // The total and the balance are the same number until something is credited or paid.
+  if (credited || paid) sums.push(["Total", money(inv.total)]);
+  if (credited) sums.push(["Credits", `-${money(inv.credited)}`]);
+  if (paid) sums.push(["Paid", `-${money(inv.paid)}`]);
+  return { sums, due: isNonZero(inv.balance) ? (credited || paid ? "Balance due" : "Total due") : "Paid in full" };
+}
 
 export function InvoiceDocument({
   inv,
@@ -58,18 +75,7 @@ export function InvoiceDocument({
   billTo: BillTo;
   notes?: string | null;
 }) {
-  const sums: [string, string][] = [
-    ["Total frames", String(lines.reduce((n, l) => n + l.quantity, 0))],
-    ["Subtotal", money(inv.subtotal)],
-    ["Shipping", money(inv.shipping_amount)],
-    [`Sales tax ${pct(inv.tax_rate_pct)}`, money(inv.tax_amount)],
-  ];
-  const credited = isNonZero(inv.credited);
-  const paid = isNonZero(inv.paid);
-  // The total and the balance are the same number until something is credited or paid.
-  if (credited || paid) sums.push(["Total", money(inv.total)]);
-  if (credited) sums.push(["Credits", `-${money(inv.credited)}`]);
-  if (paid) sums.push(["Paid", `-${money(inv.paid)}`]);
+  const { sums, due } = invoiceSums(inv, lines);
   const owed = isNonZero(inv.balance);
   return (
     <div className="invoice-doc">
@@ -138,7 +144,7 @@ export function InvoiceDocument({
           </div>
         ))}
         <div className="due">
-          <dt>{owed ? (credited || paid ? "Balance due" : "Total due") : "Paid in full"}</dt>
+          <dt>{due}</dt>
           <dd>{money(inv.balance)}</dd>
         </div>
       </dl>

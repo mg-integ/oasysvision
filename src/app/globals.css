@@ -244,7 +244,7 @@ dialog.confirm .btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .badge.discontinued, .badge.bad { --tone: #d33a30; }
 .badge.bad { color: var(--bad); }
 .badge.new, .badge.pending { --tone: #a3a9b8; }
-.badge.submitted, .badge.issued { --tone: var(--blue); }
+.badge.submitted, .badge.issued, .badge.emailed { --tone: var(--blue); }
 .note { font-size: 13px; color: var(--muted); }
 p.warn, div.warn { color: var(--warn); font-size: 13px; }
 

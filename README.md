@@ -18,7 +18,8 @@ Stack: Next.js (App Router, TypeScript) on Vercel, Supabase Postgres for data an
 4. **Upload the brand's invoice** (PDF, Excel or CSV) and match it to the open PO. Scan UPCs or brand codes, or
    check lines off (Select all). Lines tie to invoice lines by UPC or product code; a line tied by hand teaches the
    app that frame's brand codes. Checked lines are **Shipped**; once every line is, the PO is **Shipped**.
-5. **Invoice each shipment** (30-day terms) and record the payment; the profit is split with the store.
+5. **Invoice each shipment** (30-day terms). It is emailed to the customer as a PDF and shows **Emailed to customer**
+   (see "Emailing invoices"). Then record the payment; the profit is split with the store.
 
 Per frame: our cost is the brand invoice's net amount (or the price less the discount we get from the brand). The
 customer pays the brand price less the discount we give them (both set per store and brand), plus our profit
@@ -55,7 +56,7 @@ Stage 1 assumptions to confirm before go-live are listed in the pull request and
 2. Apply the database: `npx supabase link --project-ref <ref>` then `npx supabase db push`.
    For sample data, run `supabase/seed.sql` in the SQL editor (or `npx supabase db reset` locally).
 3. Copy `.env.example` to `.env.local` and fill in the project URL and publishable (anon) key. Set the same two
-   variables in Vercel. No other keys are needed; never commit real keys.
+   variables in Vercel. The mailbox settings are optional; never commit real keys.
 4. `npm install`, then `npm run dev`.
 5. Create the first login in **Authentication → Users**, then give it the owner role in the SQL editor:
    `update public.profiles set role = 'owner' where email = 'you@example.com';`
@@ -65,6 +66,15 @@ Roles: **owner** and **partner** (everything, including the owner/partner split,
 **staff** (day-to-day work), **store viewer** (read-only: its own cost, payout and paid status; screens in stage 3).
 Row-level security is on for every table; orders, invoices, profit and payments can only be written through the
 database functions.
+
+## Emailing invoices
+
+Issuing an invoice emails it to the customer's address from the office mailbox. Settings has the switch for this; an
+invoice can also be sent, or sent again, from its own page. Every try is kept in `invoice_emails`, and a failed one
+never undoes the invoice. Placeholder addresses such as `ap@example.com` are refused.
+
+Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` and `SMTP_PASSWORD` in Vercel (see `.env.example`). For Google Workspace,
+turn on 2-Step Verification for the mailbox and create an app password for it. Until these are set, nothing is sent.
 
 ## Tests
 

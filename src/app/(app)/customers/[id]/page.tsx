@@ -5,7 +5,7 @@ import { Flash } from "@/components/flash";
 import { EndTermsForm, TermDates } from "@/components/terms";
 import { Modal } from "@/components/modal";
 import { SubmitButton } from "@/components/submit-button";
-import { CardHead, Badge, Empty, PageHead, Table } from "@/components/ui";
+import { CardHead, Empty, InvoiceBadge, PageHead, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 import { money, pct } from "@/lib/money";
@@ -104,7 +104,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                     </td>
                     <td>{date(i.invoice_date)}</td>
                     <td>
-                      <Badge value={i.status} />
+                      <InvoiceBadge status={i.status} emailedAt={i.emailed_at} />
                     </td>
                     <td className="num">{money(i.balance)}</td>
                   </tr>

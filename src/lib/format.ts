@@ -7,6 +7,11 @@ export function date(value: string | null | undefined): string {
   return `${MONTHS[Number(m) - 1]} ${Number(d)}, ${y}`;
 }
 
+/** "2026-12-25T21:04:00Z" -> "Dec 25, 2026, 4:04 PM", in the office's time zone. */
+export function dateTime(value: string): string {
+  return new Date(value).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" });
+}
+
 export function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -23,6 +28,7 @@ export const STATUS_LABELS: Record<string, string> = {
   pct: "Percent",
   per_frame: "Dollars per frame",
   issued: "Issued",
+  emailed: "Emailed to customer",
   partially_paid: "Partially paid",
   paid: "Paid",
   profit_pct: "% of profit",
