@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Flash } from "@/components/flash";
-import { Badge, Empty, PageHead } from "@/components/ui";
+import { Badge, Empty, PageHead, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 
@@ -32,24 +32,17 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   const rows = (data ?? []) as unknown as Row[];
   return (
     <>
-      <PageHead title="Customer POs" sub="Find an order by the customer's PO number, our brand PO number or the store's PO number.">
-        <Link className="btn" href="/orders/new">
-          New customer PO
-        </Link>
+      <PageHead title="Customer POs" sub={q ? `Orders matching “${q}”.` : "Every order, newest first, with the brand POs made from it."}>
+        {q && (
+          <Link className="btn secondary" href="/orders">
+            Show all orders
+          </Link>
+        )}
       </PageHead>
       <Flash searchParams={searchParams} />
-      <form className="row" style={{ marginBottom: 14 }}>
-        <label style={{ maxWidth: 360 }}>
-          Search PO number
-          <input name="q" defaultValue={q} placeholder="123, OV-PO-1001, store PO…" />
-        </label>
-        <div>
-          <button className="secondary">Search</button>
-        </div>
-      </form>
       <div className="card">
         {rows.length ? (
-          <table>
+          <Table>
             <thead>
               <tr>
                 <th>Customer PO</th>
@@ -70,16 +63,18 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
                   <td className="num">{r.customer_po_lines.reduce((s, l) => s + l.quantity, 0)}</td>
                   <td>
                     {r.brand_pos.length === 0 && <span className="badge warn">None yet</span>}
-                    {r.brand_pos.map((b) => (
-                      <div key={b.id}>
-                        <Link href={`/brand-pos/${b.id}`}>{b.our_po_number}</Link> <Badge value={b.status} />
-                      </div>
-                    ))}
+                    <div className="po-list">
+                      {r.brand_pos.map((b) => (
+                        <div key={b.id}>
+                          <Link href={`/brand-pos/${b.id}`}>{b.our_po_number}</Link> <Badge value={b.status} />
+                        </div>
+                      ))}
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         ) : (
           <Empty>{q ? "No orders match that number." : "No customer POs yet."}</Empty>
         )}

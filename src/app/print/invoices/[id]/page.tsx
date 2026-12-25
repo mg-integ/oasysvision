@@ -22,9 +22,9 @@ async function PrintInvoiceBody({ params }: PageProps<"/print/invoices/[id]">) {
   const data = await loadInvoice(id);
   if (!data) notFound();
   return (
-    <div style={{ background: "#fff", minHeight: "100vh" }}>
-      <div style={{ maxWidth: 820, margin: "0 auto", padding: 40 }}>
-        <div className="noprint" style={{ marginBottom: 20 }}>
+    <div className="sheet">
+      <div>
+        <div className="noprint" style={{ marginBottom: 32 }}>
           <PrintButton />
         </div>
         <InvoiceDocument inv={data.inv} lines={data.lines} company={data.company} billTo={data.billTo} notes={data.notes} />

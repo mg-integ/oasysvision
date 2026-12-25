@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Flash } from "@/components/flash";
-import { PageHead } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
+import { PageHead, Table } from "@/components/ui";
 import { loadDocument } from "@/lib/documents";
 import { guessColumns, IMPORT_FIELDS, savedColumnsFit, type ImportColumns } from "@/lib/import";
 import { readTable } from "@/lib/sheets";
@@ -33,7 +34,11 @@ export default async function ColumnsPage({ searchParams }: PageProps<"/orders/n
 
   return (
     <>
-      <PageHead title="Confirm the columns" sub={`${customer.company_name} · ${doc.file_name}`} />
+      <PageHead
+        back={{ href: "/orders/new", label: "Upload a customer PO" }}
+        title="Confirm the columns"
+        sub={`${customer.company_name} · ${doc.file_name}`}
+      />
       <Flash searchParams={searchParams} />
       {readError ? (
         <div className="flash error">{readError}</div>
@@ -91,14 +96,17 @@ export default async function ColumnsPage({ searchParams }: PageProps<"/orders/n
                 </select>
               </label>
             </div>
-            <p className="note">These columns are remembered for {customer.company_name}&apos;s next file. Every column is kept with the order, so the brand&apos;s file can use any of them.</p>
+            <p className="note">
+              These columns are remembered for {customer.company_name}&apos;s next file. Every column is kept with the order, so the
+              brand&apos;s file can use any of them.
+            </p>
             <div>
-              <button>Import {table!.rows.length} rows</button>
+              <SubmitButton>Import {table!.rows.length} rows</SubmitButton>
             </div>
           </div>
-          <div className="card" style={{ overflowX: "auto" }}>
-            <h3 style={{ marginTop: 0 }}>First rows of the file</h3>
-            <table>
+          <div className="card">
+            <h2>First rows of the file</h2>
+            <Table>
               <thead>
                 <tr>
                   {headers.map((h) => (
@@ -115,7 +123,7 @@ export default async function ColumnsPage({ searchParams }: PageProps<"/orders/n
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         </form>
       )}

@@ -1,4 +1,5 @@
 import { Flash } from "@/components/flash";
+import { SubmitButton } from "@/components/submit-button";
 import { PageHead, todayISO } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { uploadCustomerPo } from "../../flow-actions";
@@ -15,11 +16,12 @@ export default async function NewOrderPage({ searchParams }: PageProps<"/orders/
   return (
     <>
       <PageHead
+        back={{ href: "/orders", label: "Customer POs" }}
         title="Upload a customer PO"
-        sub="Upload the customer's Excel or CSV file. Each brand in it becomes one brand PO with our PO number, reformatted by the store's rules for that brand."
+        sub="Upload the customer's Excel or CSV file. Each brand in it becomes its own brand PO, with our PO number and the store's rules for that brand."
       />
       <Flash searchParams={searchParams} />
-      <form action={uploadCustomerPo} className="card form">
+      <form action={uploadCustomerPo} className="card form" style={{ maxWidth: 760 }}>
         <div className="row">
           <label>
             Customer
@@ -56,13 +58,12 @@ export default async function NewOrderPage({ searchParams }: PageProps<"/orders/
             <input type="date" name="po_date" defaultValue={todayISO()} required />
           </label>
         </div>
-        <div>
-          <button>Upload</button>
+        <div className="form-foot">
+          <SubmitButton>Upload PO</SubmitButton>
+          <span className="note">
+            For a customer&apos;s first file you&apos;ll confirm the columns once. After that they&apos;re remembered.
+          </span>
         </div>
-        <p className="note">
-          The first time a customer&apos;s file comes in, you&apos;ll confirm which columns hold the UPC, quantity and brand. After that it&apos;s
-          remembered.
-        </p>
       </form>
     </>
   );

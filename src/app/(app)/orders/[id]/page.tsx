@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Flash } from "@/components/flash";
-import { Badge, Empty, PageHead } from "@/components/ui";
+import { Badge, CardHead, Empty, PageHead, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 import { money, pct } from "@/lib/money";
@@ -22,6 +22,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
   return (
     <>
       <PageHead
+        back={{ href: "/orders", label: "Customer POs" }}
         title={`Customer PO ${po.po_number}`}
         sub={
           <>
@@ -39,16 +40,14 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
       <Flash searchParams={searchParams} />
 
       <div className="card">
-        <h2 style={{ marginTop: 0 }}>Brand POs</h2>
-        <p className="note">One per brand. Download the file, send it to the brand, then mark it submitted.</p>
+        <CardHead title="Brand POs" note="One per brand. Download the file, send it to the brand, then mark it submitted." />
         {brandPos?.length ? (
-          <table>
+          <Table>
             <thead>
               <tr>
                 <th>Our PO</th>
                 <th>Brand</th>
                 <th>Status</th>
-                <th className="num">Frames</th>
                 <th className="num">Shipped</th>
                 <th className="num">Still open</th>
                 <th>Pricing</th>
@@ -65,33 +64,34 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
                   <td>
                     <Badge value={b.status} />
                   </td>
-                  <td className="num">{b.qty_ordered}</td>
-                  <td className="num">{b.qty_received}</td>
+                  <td className="num">
+                    {b.qty_received} of {b.qty_ordered}
+                  </td>
                   <td className="num">{b.qty_back_ordered}</td>
                   <td className="note">
                     {b.brand_discount_pct !== null ? (
                       <>
-                        we get {pct(b.brand_discount_pct)} · customer gets {pct(b.customer_discount_pct)} · profit{" "}
+                        We get {pct(b.brand_discount_pct)}, customer gets {pct(b.customer_discount_pct)}, profit{" "}
                         {b.profit_type === "per_frame" ? `${money(b.profit_value)}/frame` : pct(b.profit_value)}
                       </>
                     ) : (
-                      "typed list costs"
+                      "Typed list costs"
                     )}
                   </td>
                   <td>{b.file_name && <a href={`/brand-pos/${b.id}/file`}>{b.file_name}</a>}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         ) : (
           <Empty>No brand POs.</Empty>
         )}
       </div>
 
       <div className="card">
-        <h2 style={{ marginTop: 0 }}>Invoices</h2>
+        <CardHead title="Invoices" />
         {invoices?.length ? (
-          <table>
+          <Table>
             <thead>
               <tr>
                 <th>Invoice</th>
@@ -118,7 +118,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         ) : (
           <Empty>Nothing invoiced yet. Invoices are made when items arrive and ship.</Empty>
         )}

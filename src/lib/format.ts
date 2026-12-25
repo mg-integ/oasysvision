@@ -1,7 +1,10 @@
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2026-12-05" -> "Dec 5, 2026". Works on the text, so no time zone can shift the day. */
 export function date(value: string | null | undefined): string {
   if (!value) return "";
   const [y, m, d] = value.slice(0, 10).split("-");
-  return `${m}/${d}/${y}`;
+  return `${MONTHS[Number(m) - 1]} ${Number(d)}, ${y}`;
 }
 
 export function today(): string {

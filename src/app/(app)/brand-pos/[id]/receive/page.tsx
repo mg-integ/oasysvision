@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Flash } from "@/components/flash";
-import { PageHead, todayISO } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
+import { CardHead, PageHead, todayISO } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { loadDocument } from "@/lib/documents";
 import { pct } from "@/lib/money";
@@ -16,7 +16,13 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
   const supabase = await createClient();
   const [{ data: bpo }, { data: rawLines }] = await Promise.all([
     supabase.from("v_brand_pos").select("*").eq("id", id).single(),
-    supabase.from("v_brand_po_lines").select("*").eq("brand_po_id", id).gt("qty_back_ordered", 0).neq("line_status", "discontinued").order("frame"),
+    supabase
+      .from("v_brand_po_lines")
+      .select("*")
+      .eq("brand_po_id", id)
+      .gt("qty_back_ordered", 0)
+      .neq("line_status", "discontinued")
+      .order("frame"),
   ]);
   if (!bpo) notFound();
   const [{ data: brand }, { data: cpo }] = await Promise.all([
@@ -46,7 +52,10 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
     m: matchLine(l.id, l.upc, l.brand_codes, l.source_row as Record<string, string> | null, importCols),
   }));
   const items = invoice?.items ?? [];
-  const matches = matchItems(base.map((b) => b.m), items);
+  const matches = matchItems(
+    base.map((b) => b.m),
+    items,
+  );
 
   // Price checks for lines the invoice already filled in.
   const previewInput = base
@@ -83,25 +92,33 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
   }));
 
   const poNote =
-    invoice?.poNumber && ![bpo.our_po_number, bpo.store_po_number].some((n) => n && invoice!.poNumber!.split(/[\s\-/,]+/).concat(invoice!.poNumber!).includes(n))
+    invoice?.poNumber &&
+    ![bpo.our_po_number, bpo.store_po_number].some(
+      (n) =>
+        n &&
+        invoice!
+          .poNumber!.split(/[\s\-/,]+/)
+          .concat(invoice!.poNumber!)
+          .includes(n),
+    )
       ? `The invoice names PO ${invoice.poNumber}, not ${bpo.our_po_number}${bpo.store_po_number ? ` or ${bpo.store_po_number}` : ""}. Check it is the right PO.`
       : null;
 
   return (
     <>
       <PageHead
+        back={{ href: `/brand-pos/${id}`, label: `${bpo.brand} ${bpo.our_po_number}` }}
         title={`Receive ${bpo.our_po_number}`}
         sub={
           <>
-            {bpo.brand} through {bpo.store} · for {bpo.customer} PO {bpo.customer_po_number} ·{" "}
-            <Link href={`/brand-pos/${id}`}>back to the PO</Link>
+            {bpo.brand} through {bpo.store} · for {bpo.customer} PO {bpo.customer_po_number}
           </>
         }
       />
       <Flash searchParams={searchParams} />
 
       <div className="card">
-        <h3>Brand invoice</h3>
+        <CardHead title="Brand invoice" />
         {docName ? (
           <p>
             <a href={`/documents/${docId}`}>{docName}</a>
@@ -114,12 +131,12 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
         {poNote && <p className="warn">{poNote}</p>}
         <form action={uploadBrandInvoice} className="row">
           <input type="hidden" name="brand_po_id" value={id} />
-          <label style={{ flex: 2 }}>
+          <label className="wide">
             {docName ? "Use a different file" : "Invoice file"}
             <input type="file" name="file" accept=".pdf,.xlsx,.csv" required />
           </label>
           <div>
-            <button className="secondary">Upload</button>
+            <SubmitButton className="secondary">Upload</SubmitButton>
           </div>
         </form>
       </div>
@@ -130,7 +147,7 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
         <form action={receiveAndShip}>
           <input type="hidden" name="brand_po_id" value={id} />
           {docId && <input type="hidden" name="document_id" value={docId} />}
-          <div className="row">
+          <div className="card row">
             <label>
               Brand invoice number
               <input name="brand_invoice_number" defaultValue={invoice?.invoiceNumber ?? ""} required />
@@ -149,17 +166,19 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
             </label>
           </div>
           <ReceiveTable lines={lines} items={items} />
-          <label>
-            Notes
-            <input name="notes" />
-          </label>
-          <p>
-            <button>Mark checked items shipped</button>
-          </p>
-          <p className="note">
-            Our cost is the brand invoice&apos;s net amount when it is filled in; otherwise the price less this PO&apos;s brand discount
-            of {pct(bpo.brand_discount_pct)}.
-          </p>
+          <div className="card form">
+            <label>
+              Notes
+              <input name="notes" />
+            </label>
+            <div className="form-foot">
+              <SubmitButton>Mark checked items shipped</SubmitButton>
+              <span className="note">
+                Our cost is the brand invoice&apos;s net amount when it is filled in; otherwise the price less this PO&apos;s brand discount
+                of {pct(bpo.brand_discount_pct)}.
+              </span>
+            </div>
+          </div>
         </form>
       )}
     </>

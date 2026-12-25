@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Flash } from "@/components/flash";
-import { Badge, Empty, PageHead } from "@/components/ui";
+import { Badge, Empty, PageHead, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 import { money } from "@/lib/money";
@@ -36,7 +36,7 @@ export default async function BrandPosPage({ searchParams }: PageProps<"/brand-p
       </div>
       <div className="card">
         {data?.length ? (
-          <table>
+          <Table>
             <thead>
               <tr>
                 <th>Our PO</th>
@@ -44,7 +44,7 @@ export default async function BrandPosPage({ searchParams }: PageProps<"/brand-p
                 <th>Store / brand</th>
                 <th>Date</th>
                 <th>Status</th>
-                <th className="num">Received</th>
+                <th className="num">Shipped</th>
                 <th className="num">Back order</th>
                 <th className="num">Store cost</th>
               </tr>
@@ -72,14 +72,14 @@ export default async function BrandPosPage({ searchParams }: PageProps<"/brand-p
                     <Badge value={b.status} />
                   </td>
                   <td className="num">
-                    {b.qty_received} / {b.qty_ordered}
+                    {b.qty_received} of {b.qty_ordered}
                   </td>
                   <td className="num">{b.qty_back_ordered}</td>
-                  <td className="num">{money(b.store_cost)}</td>
+                  <td className="num">{Number(b.store_cost) ? money(b.store_cost) : <span className="note">Not priced yet</span>}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         ) : (
           <Empty>No brand POs{status ? " with this status" : ""}.</Empty>
         )}

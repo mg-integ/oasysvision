@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { Urbanist } from "next/font/google";
+import { Geist } from "next/font/google";
 import "./globals.css";
 
-const urbanist = Urbanist({ variable: "--font-urbanist", subsets: ["latin"] });
+const sans = Geist({ variable: "--font-sans", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: { default: "Oasys Vision", template: "%s · Oasys Vision" },
@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={urbanist.variable}>
+    <html lang="en" className={sans.variable}>
       <body>{children}</body>
     </html>
   );

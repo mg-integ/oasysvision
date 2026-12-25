@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Flash } from "@/components/flash";
-import { Badge, Empty, PageHead } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
+import { Badge, CardHead, Empty, PageHead, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { codeKey } from "@/lib/codes";
 import { loadDocument } from "@/lib/documents";
@@ -46,7 +47,11 @@ export default async function ReceivePage({ searchParams }: PageProps<"/receive"
     // Rank open POs: the PO number on the invoice first, then how many invoice lines share a code with the PO.
     const ids = (pos ?? []).map((p) => p.id);
     const { data: lines } = ids.length
-      ? await supabase.from("v_brand_po_lines").select("brand_po_id, upc, brand_codes, source_row").in("brand_po_id", ids).gt("qty_back_ordered", 0)
+      ? await supabase
+          .from("v_brand_po_lines")
+          .select("brand_po_id, upc, brand_codes, source_row")
+          .in("brand_po_id", ids)
+          .gt("qty_back_ordered", 0)
       : { data: [] };
     const items = invoice?.items ?? [];
     for (const p of pos ?? []) {
@@ -65,76 +70,93 @@ export default async function ReceivePage({ searchParams }: PageProps<"/receive"
 
   return (
     <>
-      <PageHead title="Receive a brand invoice" sub="Upload the brand's invoice, pick the open PO it is for, then check off what arrived." />
+      <PageHead
+        back={{ href: "/brand-pos", label: "Brand POs" }}
+        title="Receive a brand invoice"
+        sub="Upload the brand's invoice, pick the open PO it is for, then check off what arrived."
+      />
       <Flash searchParams={searchParams} />
       <div className="card">
         <form action={uploadBrandInvoice} className="row">
-          <label style={{ flex: 2 }}>
+          <label className="wide">
             Brand invoice (PDF, Excel or CSV)
             <input type="file" name="file" accept=".pdf,.xlsx,.csv" required />
           </label>
           <div>
-            <button>Upload</button>
+            <SubmitButton>Upload</SubmitButton>
           </div>
         </form>
         {docName && (
           <p>
             Uploaded <a href={`/documents/${docId}`}>{docName}</a>
-            {invoice && ` · ${invoice.items.length} lines read${invoice.invoiceNumber ? ` · invoice ${invoice.invoiceNumber}` : ""}${invoice.poNumber ? ` · names PO ${invoice.poNumber}` : ""}`}
+            {invoice &&
+              ` · ${invoice.items.length} lines read${invoice.invoiceNumber ? ` · invoice ${invoice.invoiceNumber}` : ""}${invoice.poNumber ? ` · names PO ${invoice.poNumber}` : ""}`}
           </p>
         )}
         {parseError && <p className="warn">The file could not be read ({parseError}). Pick the PO and enter prices by hand.</p>}
       </div>
 
-      <h2>{docId ? "Which open PO is it for?" : "Open brand POs"}</h2>
-      {ranked.length === 0 ? (
-        <Empty>No open brand POs.</Empty>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>PO</th>
-              <th>Brand</th>
-              <th>Store</th>
-              <th>Customer</th>
-              <th>Dated</th>
-              <th>Open frames</th>
-              <th>Status</th>
-              {docId && <th>Match</th>}
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {ranked.map((p) => {
-              const s = scores.get(p.id) ?? 0;
-              return (
-                <tr key={p.id}>
-                  <td>
-                    <Link href={`/brand-pos/${p.id}`}>{p.our_po_number}</Link>
-                    {p.store_po_number && <div className="note">store PO {p.store_po_number}</div>}
-                  </td>
-                  <td>{p.brand}</td>
-                  <td>{p.store}</td>
-                  <td>
-                    {p.customer} {p.customer_po_number}
-                  </td>
-                  <td>{date(p.po_date)}</td>
-                  <td className="num">{p.qty_back_ordered}</td>
-                  <td>
-                    <Badge value={p.status} />
-                  </td>
-                  {docId && <td>{s >= 1000 ? "PO number matches" : s > 0 ? `${s} lines match` : ""}</td>}
-                  <td>
-                    <Link className={`btn ${p.id === best ? "" : "secondary"}`} href={`/brand-pos/${p.id}/receive${docId ? `?doc=${docId}` : ""}`}>
-                      Receive
-                    </Link>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
+      <div className="card">
+        <CardHead title={docId ? "Which open PO is it for?" : "Open brand POs"} />
+        {ranked.length === 0 ? (
+          <Empty>No open brand POs.</Empty>
+        ) : (
+          <Table>
+            <thead>
+              <tr>
+                <th>PO</th>
+                <th>Brand</th>
+                <th>Store</th>
+                <th>Customer</th>
+                <th>Dated</th>
+                <th className="num">Open frames</th>
+                <th>Status</th>
+                {docId && <th>Match</th>}
+                <th aria-label="Receive" />
+              </tr>
+            </thead>
+            <tbody>
+              {ranked.map((p) => {
+                const s = scores.get(p.id) ?? 0;
+                return (
+                  <tr key={p.id}>
+                    <td>
+                      <Link href={`/brand-pos/${p.id}`}>{p.our_po_number}</Link>
+                      {p.store_po_number && <div className="note">Store PO {p.store_po_number}</div>}
+                    </td>
+                    <td>{p.brand}</td>
+                    <td>{p.store}</td>
+                    <td>
+                      {p.customer}
+                      <div className="note">PO {p.customer_po_number}</div>
+                    </td>
+                    <td>{date(p.po_date)}</td>
+                    <td className="num">{p.qty_back_ordered}</td>
+                    <td>
+                      <Badge value={p.status} />
+                    </td>
+                    {docId && (
+                      <td>
+                        {s > 0 && (
+                          <Badge value="match" kind="ok" text={s >= 1000 ? "PO number matches" : `${s} line${s === 1 ? "" : "s"} match`} />
+                        )}
+                      </td>
+                    )}
+                    <td>
+                      <Link
+                        className={`btn small ${p.id === best ? "" : "secondary"}`}
+                        href={`/brand-pos/${p.id}/receive${docId ? `?doc=${docId}` : ""}`}
+                      >
+                        Receive
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </Table>
+        )}
+      </div>
     </>
   );
 }

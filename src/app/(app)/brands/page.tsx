@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Flash } from "@/components/flash";
-import { Empty, PageHead } from "@/components/ui";
+import { Modal } from "@/components/modal";
+import { SubmitButton } from "@/components/submit-button";
+import { Empty, PageHead, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { saveBrand } from "../record-actions";
 
@@ -8,14 +10,43 @@ export const metadata = { title: "Brands and frames" };
 
 export default async function BrandsPage({ searchParams }: PageProps<"/brands">) {
   const supabase = await createClient();
-  const { data: brands } = await supabase.from("brands").select("id, name, payment_terms, minimums, frames(count), discount_rules(count)").order("name");
+  const { data: brands } = await supabase
+    .from("brands")
+    .select("id, name, payment_terms, minimums, frames(count), discount_rules(count)")
+    .order("name");
   return (
     <>
-      <PageHead title="Brands and frames" sub="Brand terms, frames and dated discount rules." />
+      <PageHead title="Brands and frames" sub="Brand terms, frames and dated discount rules.">
+        <Modal trigger="Add brand" title="Add a brand">
+          <form action={saveBrand} className="form">
+            <div className="row">
+              <label>
+                Name
+                <input name="name" required />
+              </label>
+              <label>
+                Payment terms
+                <input name="payment_terms" />
+              </label>
+              <label>
+                Minimums
+                <input name="minimums" />
+              </label>
+            </div>
+            <label>
+              Return policy
+              <input name="return_policy" />
+            </label>
+            <div>
+              <SubmitButton>Add brand</SubmitButton>
+            </div>
+          </form>
+        </Modal>
+      </PageHead>
       <Flash searchParams={searchParams} />
       <div className="card">
         {brands?.length ? (
-          <table>
+          <Table>
             <thead>
               <tr>
                 <th>Brand</th>
@@ -38,36 +69,10 @@ export default async function BrandsPage({ searchParams }: PageProps<"/brands">)
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         ) : (
           <Empty>No brands yet.</Empty>
         )}
-      </div>
-      <div className="card">
-        <h2 style={{ marginTop: 0 }}>Add a brand</h2>
-        <form action={saveBrand} className="form">
-          <div className="row">
-            <label>
-              Name
-              <input name="name" required />
-            </label>
-            <label>
-              Payment terms
-              <input name="payment_terms" />
-            </label>
-            <label>
-              Minimums
-              <input name="minimums" />
-            </label>
-          </div>
-          <label>
-            Return policy
-            <input name="return_policy" />
-          </label>
-          <div>
-            <button>Add brand</button>
-          </div>
-        </form>
       </div>
     </>
   );
