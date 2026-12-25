@@ -32,6 +32,7 @@ const GROUPS: { name?: string; items: Item[] }[] = [
     items: [
       { href: "/customers", text: "Customers", icon: "customer" },
       { href: "/stores", text: "Stores", icon: "store" },
+      { href: "/manufacturers", text: "Manufacturers", icon: "manufacturer" },
       { href: "/brands", text: "Brands and frames", icon: "brand" },
       { href: "/settings", text: "Settings", icon: "settings" },
     ],

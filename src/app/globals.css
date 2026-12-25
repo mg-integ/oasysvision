@@ -141,6 +141,17 @@ tr.group td, tr.group th { background: var(--bg); }
 tr.group th { color: var(--ink); font-weight: 600; }
 tr.group th:not(:first-child) { padding-left: 12px; }
 tr.group .note { font-weight: 400; margin-left: 6px; }
+/* The controls above a list with checkboxes; stays in view under the top bar while the list scrolls. */
+.pickbar {
+  position: sticky; top: 60px; z-index: 3; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: #fff;
+  margin: 0 calc(var(--pad) * -1); padding: 12px var(--pad);
+}
+.pickbar > input { flex: 0 1 240px; }
+.pickbar > span { color: var(--ink); font-weight: 500; margin-left: auto; }
+.pickbar form { display: flex; gap: 8px; align-items: center; }
+.pickbar select { min-height: 32px; padding-block: 4px; }
+.card > .tabs { margin: 0 calc(var(--pad) * -1); padding: 0 var(--pad); }
+.card > .tabs:first-child { margin-top: -6px; }
 /* Stays in view at the bottom of the screen while a long list is being ticked. */
 .bulk {
   position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #fff; border-top: 1px solid var(--line-strong);

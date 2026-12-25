@@ -1,9 +1,12 @@
 import Link from "next/link";
+import { DeleteButton } from "@/components/delete-button";
 import { Flash } from "@/components/flash";
 import { Modal } from "@/components/modal";
 import { payoutText } from "@/components/terms";
+import { PickList } from "@/components/pick-list";
 import { SubmitButton } from "@/components/submit-button";
-import { Empty, PageHead, Table } from "@/components/ui";
+import { PageHead } from "@/components/ui";
+import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { money } from "@/lib/money";
 import { saveStore } from "../record-actions";
@@ -11,6 +14,7 @@ import { saveStore } from "../record-actions";
 export const metadata = { title: "Stores" };
 
 export default async function StoresPage({ searchParams }: PageProps<"/stores">) {
+  const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
   const today = new Date().toISOString().slice(0, 10);
   const [{ data: stores }, { data: terms }, { data: balances }] = await Promise.all([
@@ -57,38 +61,38 @@ export default async function StoresPage({ searchParams }: PageProps<"/stores">)
       </PageHead>
       <Flash searchParams={searchParams} />
       <div className="card">
-        {stores?.length ? (
-          <Table>
-            <thead>
-              <tr>
-                <th>Store</th>
-                <th>Contact</th>
-                <th>Payout today</th>
-                <th className="num">Due now</th>
-                <th className="num">Not yet due</th>
-              </tr>
-            </thead>
-            <tbody>
-              {stores.map((s) => {
-                const t = terms?.find((x) => x.store_id === s.id);
-                const b = balances?.find((x) => x.store_id === s.id);
-                return (
-                  <tr key={s.id}>
-                    <td>
-                      <Link href={`/stores/${s.id}`}>{s.name}</Link> {!s.active && <span className="badge warn">Inactive</span>}
-                    </td>
-                    <td>{[s.contact_name, s.email, s.phone].filter(Boolean).join(" · ")}</td>
-                    <td>{t ? payoutText(t) : <span className="badge bad">No terms</span>}</td>
-                    <td className="num">{money(b?.due_now)}</td>
-                    <td className="num">{money(b?.not_yet_due)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </Table>
-        ) : (
-          <Empty>No stores yet.</Empty>
-        )}
+        <PickList
+          kind="store"
+          columns={[
+            { label: "Store" },
+            { label: "Contact" },
+            { label: "Payout today" },
+            { label: "Due now", num: true },
+            { label: "Not yet due", num: true },
+            { label: "Delete", act: true },
+          ]}
+          rows={(stores ?? []).map((s) => {
+            const t = terms?.find((x) => x.store_id === s.id);
+            const b = balances?.find((x) => x.store_id === s.id);
+            const contact = [s.contact_name, s.email, s.phone].filter(Boolean).join(" · ");
+            return {
+              id: s.id,
+              name: s.name,
+              active: s.active,
+              search: `${s.name} ${contact}`,
+              cells: [
+                <Link key="name" href={`/stores/${s.id}`}>
+                  {s.name}
+                </Link>,
+                contact,
+                t ? payoutText(t) : <span className="badge bad">No terms</span>,
+                money(b?.due_now),
+                money(b?.not_yet_due),
+                canDelete && <DeleteButton iconOnly kind="store" id={s.id} name={`Store ${s.name}`} />,
+              ],
+            };
+          })}
+        />
       </div>
     </>
   );
