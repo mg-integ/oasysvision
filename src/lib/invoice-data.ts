@@ -1,13 +1,16 @@
+import { siteUrl } from "@/lib/pay";
+import { stripeReady } from "@/lib/stripe";
 import { createClient } from "@/lib/supabase/server";
 import type { BillTo, Company, InvoiceDoc, InvoiceDocLine } from "@/components/invoice-document";
 
 export async function loadInvoice(id: string) {
   const supabase = await createClient();
-  const [{ data: inv }, { data: lines }, { data: company }, { data: raw }] = await Promise.all([
+  const [{ data: inv }, { data: lines }, { data: company }, { data: raw }, { data: link }] = await Promise.all([
     supabase.from("v_invoices").select("*").eq("id", id).single(),
     supabase.from("v_invoice_lines").select("*").eq("invoice_id", id).order("line_no"),
     supabase.from("company_settings").select("*").maybeSingle(),
     supabase.from("customer_invoices").select("notes, ship_to_address, ship_to_state, customers(company_name, billing_address)").eq("id", id).single(),
+    supabase.from("invoice_pay_links").select("token").eq("invoice_id", id).maybeSingle(),
   ]);
   if (!inv || !raw) return null;
   const cust = raw.customers as unknown as { company_name: string; billing_address: string | null } | null;
@@ -23,6 +26,7 @@ export async function loadInvoice(id: string) {
     company: company as Company | null,
     billTo,
     notes: raw.notes as string | null,
+    payUrl: link && company?.online_payments_enabled && stripeReady() ? `${siteUrl()}/pay/${link.token}` : null,
   };
 }
 

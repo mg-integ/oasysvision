@@ -7,6 +7,7 @@ import { Icon } from "@/components/icons";
 import { InvoiceDocument } from "@/components/invoice-document";
 import { Modal } from "@/components/modal";
 import { SubmitButton } from "@/components/submit-button";
+import { CopyButton } from "@/components/copy-button";
 import { Badge, CardHead, Empty, PageHead, todayISO, Table } from "@/components/ui";
 import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -27,7 +28,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
   const { inv, lines } = data;
   const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
-  const [{ data: profit }, { data: credits }, { data: payments }] = await Promise.all([
+  const [{ data: profit }, { data: credits }, { data: payments }, { data: coming }] = await Promise.all([
     supabase.from("v_profit_lines").select("*").eq("invoice_id", id).order("entry_date"),
     supabase
       .from("credit_notes")
@@ -38,6 +39,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
       .from("customer_payment_allocations")
       .select("id, payment_id, amount::text, customer_payments(received_on, method, reference)")
       .eq("invoice_id", id),
+    supabase.from("online_payments").select("id, method, amount::text, created_at").eq("invoice_id", id).eq("status", "processing"),
   ]);
 
   // Printing this page gives the customer's copy: everything internal is marked noprint.
@@ -124,6 +126,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
               </form>
             </div>
           </Modal>
+          {data.payUrl && inv.status !== "paid" && <CopyButton text={data.payUrl}>Copy payment link</CopyButton>}
           <a className="btn" href={`/print/invoices/${id}`} target="_blank">
             <Icon name="download" />
             Print or save as PDF
@@ -133,7 +136,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
       </div>
 
       <div className="card">
-        <InvoiceDocument inv={inv} lines={lines} company={data.company} billTo={data.billTo} notes={data.notes} />
+        <InvoiceDocument inv={inv} lines={lines} company={data.company} billTo={data.billTo} notes={data.notes} payUrl={data.payUrl} />
       </div>
 
       <div className="card noprint">
@@ -189,6 +192,11 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
           <CardHead title="Payments">
             {inv.status !== "paid" && <Link href={`/payments?customer=${inv.customer_id}`}>Record a payment</Link>}
           </CardHead>
+          {coming?.map((c) => (
+            <p key={c.id} className="note">
+              {money(c.amount)} by {label(c.method)} started {date(c.created_at.slice(0, 10))} is on its way.
+            </p>
+          ))}
           {payments?.length ? (
             <Table>
               <thead>

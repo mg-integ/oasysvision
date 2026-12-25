@@ -248,3 +248,11 @@ export async function recordStorePayout(form: FormData) {
   if (error) back(here, dbMessage(error));
   done(here, "Store payout recorded.");
 }
+
+export async function clearOnlineProblem(form: FormData) {
+  await requireInternal();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("ov_clear_online_problem", { p_id: str(form, "id") });
+  if (error) back("/payments", dbMessage(error));
+  done("/payments", "Marked as handled.");
+}

@@ -5,6 +5,8 @@ import { supabaseKey, supabaseUrl } from "@/lib/supabase/env";
 // Refreshes the Supabase session cookie and sends signed-out visitors to the sign-in page.
 // Access rules themselves are enforced by row-level security in the database.
 export async function proxy(request: NextRequest) {
+  // Customers pay without a login (the link is the key), and Stripe signs its own messages.
+  if (/^\/(pay\/|api\/stripe\/webhook$)/.test(request.nextUrl.pathname)) return NextResponse.next();
   let response = NextResponse.next({ request });
   const supabase = createServerClient(supabaseUrl(), supabaseKey(), {
     cookies: {

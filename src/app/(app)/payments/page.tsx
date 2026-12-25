@@ -2,12 +2,18 @@ import Link from "next/link";
 import { DeleteButton } from "@/components/delete-button";
 import { Flash } from "@/components/flash";
 import { SubmitButton } from "@/components/submit-button";
-import { CardHead, Empty, PageHead, todayISO, Table } from "@/components/ui";
+import { Badge, CardHead, Empty, PageHead, todayISO, Table } from "@/components/ui";
 import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { date, label } from "@/lib/format";
 import { money } from "@/lib/money";
-import { recordPayment } from "../order-actions";
+import { clearOnlineProblem, recordPayment } from "../order-actions";
+
+const ONLINE: Record<string, [string, string]> = {
+  action_needed: ["warn", "Waiting on customer"],
+  processing: ["ok", "On its way"],
+  failed: ["bad", "Failed"],
+};
 
 export const metadata = { title: "Customer payments" };
 
@@ -16,7 +22,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
   const customerId = typeof sp.customer === "string" ? sp.customer : "";
   const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
-  const [{ data: customers }, { data: open }, { data: recent }] = await Promise.all([
+  const [{ data: customers }, { data: open }, { data: recent }, { data: online }] = await Promise.all([
     supabase.from("customers").select("id, company_name").order("company_name"),
     customerId
       ? supabase.from("v_invoices").select("*").eq("customer_id", customerId).neq("aging_bucket", "paid").order("due_date")
@@ -26,7 +32,17 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
       .select("id, received_on, method, amount::text, card_surcharge::text, reference, customers(company_name)")
       .order("received_on", { ascending: false })
       .limit(100),
+    // Paid ones are in the list of payments; this is what's on its way or needs a person.
+    supabase
+      .from("online_payments")
+      .select("id, invoice_id, invoice_number, method, status, amount::text, card_fee::text, paid_with, failure, problem, created_at, customers(company_name)")
+      .or("status.in.(action_needed,processing,failed),problem.not.is.null")
+      .order("created_at", { ascending: false })
+      .limit(50),
   ]);
+  // A failed try stops being news after two weeks.
+  const twoWeeksAgo = new Date(new Date(todayISO()).getTime() - 14 * 86_400_000).toISOString();
+  const watch = online?.filter((o) => o.problem || o.status !== "failed" || o.created_at > twoWeeksAgo);
 
   return (
     <>
@@ -124,6 +140,45 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
           ) : (
             <Empty>This customer has no unpaid invoices.</Empty>
           )}
+        </div>
+      )}
+
+      {!!watch?.length && (
+        <div className="card">
+          <CardHead title="Online payments to watch" note="On their way, failed, or in need of a look. Money that arrives is recorded by itself." />
+          <Table>
+            <thead>
+              <tr>
+                <th>Started</th>
+                <th>Customer</th>
+                <th>Invoice</th>
+                <th>Status</th>
+                <th className="num">Amount</th>
+                <th className="num">Card fee</th>
+              </tr>
+            </thead>
+            <tbody>
+              {watch.map((o) => (
+                <tr key={o.id}>
+                  <td>{date(o.created_at.slice(0, 10))}</td>
+                  <td>{(o.customers as unknown as { company_name: string } | null)?.company_name}</td>
+                  <td>{o.invoice_id ? <Link href={`/invoices/${o.invoice_id}`}>{o.invoice_number}</Link> : o.invoice_number}</td>
+                  <td>
+                    {o.problem ? <Badge value="bad" text="Needs a look" /> : <Badge value={ONLINE[o.status][0]} text={ONLINE[o.status][1]} />}
+                    <div className="note">{o.problem ?? o.failure ?? o.paid_with}</div>
+                    {o.problem && (
+                      <form action={clearOnlineProblem}>
+                        <input type="hidden" name="id" value={o.id} />
+                        <SubmitButton className="secondary small">Mark as handled</SubmitButton>
+                      </form>
+                    )}
+                  </td>
+                  <td className="num">{money(o.amount)}</td>
+                  <td className="num">{o.card_fee !== "0.00" ? money(o.card_fee) : ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
         </div>
       )}
 
