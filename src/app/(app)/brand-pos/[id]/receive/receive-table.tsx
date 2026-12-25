@@ -3,6 +3,7 @@
 // Check off what arrived: scan a UPC or brand code, tick lines by hand, or select all. Each line can be tied to a
 // line of the brand invoice, which fills in its quantity and prices; the app remembers the brand's codes.
 
+import { Table } from "@/components/ui";
 import { useMemo, useRef, useState } from "react";
 import { codeKey } from "@/lib/codes";
 
@@ -14,7 +15,14 @@ export type ReceiveLine = {
   tokens: string[]; // compare keys
   expected: string | null; // the customer's expected price, from their PO
   match: number | null; // invoice item index
-  flags: { ourCost: string; invoiceNet: string | null; costDiffers: boolean; beforeProfit: string; expectedDiffers: boolean; customerPrice: string } | null;
+  flags: {
+    ourCost: string;
+    invoiceNet: string | null;
+    costDiffers: boolean;
+    beforeProfit: string;
+    expectedDiffers: boolean;
+    customerPrice: string;
+  } | null;
 };
 
 export type ReceiveItem = {
@@ -52,7 +60,15 @@ export function ReceiveTable({ lines, items }: { lines: ReceiveLine[]; items: Re
   const scanRef = useRef<HTMLInputElement>(null);
 
   const set = (id: string, patch: Partial<Row>) => setRows((r) => ({ ...r, [id]: { ...r[id], ...patch } }));
-  const used = useMemo(() => new Set(Object.values(rows).map((r) => r.item).filter((i) => i !== null)), [rows]);
+  const used = useMemo(
+    () =>
+      new Set(
+        Object.values(rows)
+          .map((r) => r.item)
+          .filter((i) => i !== null),
+      ),
+    [rows],
+  );
   const unmatched = items.map((it, i) => ({ it, i })).filter(({ i }) => !used.has(i));
 
   function onScan(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -79,11 +95,18 @@ export function ReceiveTable({ lines, items }: { lines: ReceiveLine[]; items: Re
   const count = lines.filter((l) => rows[l.id].checked).reduce((n, l) => n + rows[l.id].qty, 0);
 
   return (
-    <>
-      <div className="row">
-        <label style={{ flex: 2 }}>
+    <div className="card">
+      <div className="row" style={{ marginBottom: 16 }}>
+        <label className="wide">
           Scan a UPC or brand code, then Enter
-          <input ref={scanRef} value={scan} onChange={(e) => setScan(e.target.value)} onKeyDown={onScan} autoFocus placeholder="Scan here" />
+          <input
+            ref={scanRef}
+            value={scan}
+            onChange={(e) => setScan(e.target.value)}
+            onKeyDown={onScan}
+            autoFocus
+            placeholder="Scan here"
+          />
         </label>
         <div>
           <button
@@ -92,7 +115,12 @@ export function ReceiveTable({ lines, items }: { lines: ReceiveLine[]; items: Re
             onClick={() =>
               setRows((rs) =>
                 Object.fromEntries(
-                  lines.map((l) => [l.id, allChecked ? { ...rs[l.id], checked: false } : { ...rs[l.id], checked: true, qty: rs[l.id].checked ? rs[l.id].qty : l.open }]),
+                  lines.map((l) => [
+                    l.id,
+                    allChecked
+                      ? { ...rs[l.id], checked: false }
+                      : { ...rs[l.id], checked: true, qty: rs[l.id].checked ? rs[l.id].qty : l.open },
+                  ]),
                 ),
               )
             }
@@ -101,14 +129,17 @@ export function ReceiveTable({ lines, items }: { lines: ReceiveLine[]; items: Re
           </button>
         </div>
       </div>
-      {scanMsg && <p className="note">{scanMsg}</p>}
+      <p className="note" role="status" style={{ marginBottom: 14 }}>
+        {scanMsg && `${scanMsg} `}
+        {count} frame{count === 1 ? "" : "s"} checked off.
+      </p>
 
-      <table>
+      <Table>
         <thead>
           <tr>
-            <th />
+            <th aria-label="Arrived" />
             <th>Frame</th>
-            <th>Open</th>
+            <th className="num">Open</th>
             <th>Brand invoice line</th>
             <th>Arrived</th>
             <th>Price per frame</th>
@@ -124,7 +155,14 @@ export function ReceiveTable({ lines, items }: { lines: ReceiveLine[]; items: Re
             return (
               <tr key={l.id} className={r.checked ? "" : "muted"}>
                 <td>
-                  <input type="checkbox" name="line" value={l.id} checked={r.checked} onChange={(e) => set(l.id, { checked: e.target.checked })} aria-label={`Received ${l.frame}`} />
+                  <input
+                    type="checkbox"
+                    name="line"
+                    value={l.id}
+                    checked={r.checked}
+                    onChange={(e) => set(l.id, { checked: e.target.checked })}
+                    aria-label={`Received ${l.frame}`}
+                  />
                 </td>
                 <td>
                   {l.frame}
@@ -133,6 +171,8 @@ export function ReceiveTable({ lines, items }: { lines: ReceiveLine[]; items: Re
                 <td className="num">{l.open}</td>
                 <td>
                   <select
+                    aria-label={`Brand invoice line for ${l.frame}`}
+                    style={{ width: 200 }}
                     value={r.item ?? ""}
                     onChange={(e) => {
                       const idx = e.target.value === "" ? null : Number(e.target.value);
@@ -152,20 +192,56 @@ export function ReceiveTable({ lines, items }: { lines: ReceiveLine[]; items: Re
                       </option>
                     ))}
                   </select>
-                  {item && <div className="note">{item.description}{item.discountPct ? ` · ${item.discountPct}% off` : ""}</div>}
+                  {item && (
+                    <div className="note">
+                      {item.description}
+                      {item.discountPct ? ` · ${item.discountPct}% off` : ""}
+                    </div>
+                  )}
                   <input type="hidden" name={`codes_${l.id}`} value={JSON.stringify(item?.codes ?? [])} />
                 </td>
                 <td>
-                  <input type="number" name={`qty_${l.id}`} min={0} max={l.open} value={r.qty} onChange={(e) => set(l.id, { qty: Number(e.target.value) })} style={{ width: "5em" }} />
+                  <input
+                    type="number"
+                    aria-label={`Arrived, ${l.frame}`}
+                    name={`qty_${l.id}`}
+                    min={0}
+                    max={l.open}
+                    value={r.qty}
+                    onChange={(e) => set(l.id, { qty: Number(e.target.value) })}
+                    className="qty"
+                  />
                 </td>
                 <td>
-                  <input name={`price_${l.id}`} inputMode="decimal" value={r.price} onChange={(e) => set(l.id, { price: e.target.value })} style={{ width: "7em" }} placeholder="0.00" />
+                  <input
+                    aria-label={`Price per frame, ${l.frame}`}
+                    name={`price_${l.id}`}
+                    inputMode="decimal"
+                    value={r.price}
+                    onChange={(e) => set(l.id, { price: e.target.value })}
+                    style={{ width: 96 }}
+                    placeholder="0.00"
+                  />
                 </td>
                 <td>
-                  <input name={`net_${l.id}`} inputMode="decimal" value={r.net} onChange={(e) => set(l.id, { net: e.target.value })} style={{ width: "7em" }} placeholder="optional" />
+                  <input
+                    aria-label={`Net amount, ${l.frame}`}
+                    name={`net_${l.id}`}
+                    inputMode="decimal"
+                    value={r.net}
+                    onChange={(e) => set(l.id, { net: e.target.value })}
+                    style={{ width: 96 }}
+                    placeholder="optional"
+                  />
                 </td>
                 <td>
-                  <input type="checkbox" name={`bo_${l.id}`} checked={r.bo} onChange={(e) => set(l.id, { bo: e.target.checked })} aria-label={`Rest of ${l.frame} on back order`} />
+                  <input
+                    type="checkbox"
+                    name={`bo_${l.id}`}
+                    checked={r.bo}
+                    onChange={(e) => set(l.id, { bo: e.target.checked })}
+                    aria-label={`Rest of ${l.frame} on back order`}
+                  />
                 </td>
                 <td className="note">
                   {l.flags ? (
@@ -190,9 +266,9 @@ export function ReceiveTable({ lines, items }: { lines: ReceiveLine[]; items: Re
             );
           })}
         </tbody>
-      </table>
+      </Table>
       {unmatched.length > 0 && (
-        <div className="card">
+        <div style={{ marginTop: 18 }}>
           <h3>Invoice lines not tied to this PO yet</h3>
           <p className="note">Pick them in the Brand invoice line column. The app remembers the codes for next time.</p>
           <ul>
@@ -206,7 +282,6 @@ export function ReceiveTable({ lines, items }: { lines: ReceiveLine[]; items: Re
           </ul>
         </div>
       )}
-      <p className="note">{count} frames checked off.</p>
-    </>
+    </div>
   );
 }

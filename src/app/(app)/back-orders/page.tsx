@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Flash } from "@/components/flash";
-import { Empty, PageHead } from "@/components/ui";
+import { Modal } from "@/components/modal";
+import { SubmitButton } from "@/components/submit-button";
+import { Empty, PageHead, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 import { closeBackOrder } from "../order-actions";
@@ -17,7 +19,7 @@ export default async function BackOrdersPage({ searchParams }: PageProps<"/back-
       <Flash searchParams={searchParams} />
       <div className="card">
         {data?.length ? (
-          <table>
+          <Table>
             <thead>
               <tr>
                 <th>Brand</th>
@@ -27,7 +29,7 @@ export default async function BackOrdersPage({ searchParams }: PageProps<"/back-
                 <th>Frame</th>
                 <th className="num">Open</th>
                 <th className="num">Age</th>
-                <th>Cancel or close short</th>
+                <th aria-label="Close" />
               </tr>
             </thead>
             <tbody>
@@ -53,22 +55,40 @@ export default async function BackOrdersPage({ searchParams }: PageProps<"/back-
                   </td>
                   <td className="num">{r.age_days} days</td>
                   <td>
-                    <form action={closeBackOrder} className="row">
-                      <input type="hidden" name="back" value="/back-orders" />
-                      <input type="hidden" name="brand_po_line_id" value={r.brand_po_line_id} />
-                      <input className="qty" name="quantity" type="number" min={1} max={r.qty_open} defaultValue={r.qty_open} aria-label="Quantity" />
-                      <select name="reason" aria-label="Reason">
-                        <option value="closed_short">Close short</option>
-                        <option value="cancelled">Cancel</option>
-                      </select>
-                      <input name="note" placeholder="Note (required)" required aria-label="Note" />
-                      <button className="secondary small">Close</button>
-                    </form>
+                    <Modal secondary trigger="Close" icon="close" title={`Close ${r.frame}`}>
+                      <form action={closeBackOrder} className="form">
+                        <input type="hidden" name="back" value="/back-orders" />
+                        <input type="hidden" name="brand_po_line_id" value={r.brand_po_line_id} />
+                        <p className="note">
+                          {r.qty_open} of {r.qty_ordered} still open on {r.our_po_number}. Closing takes them off back order for good.
+                        </p>
+                        <div className="row">
+                          <label>
+                            Frames
+                            <input name="quantity" type="number" min={1} max={r.qty_open} defaultValue={r.qty_open} />
+                          </label>
+                          <label>
+                            Reason
+                            <select name="reason">
+                              <option value="closed_short">Close short</option>
+                              <option value="cancelled">Cancel</option>
+                            </select>
+                          </label>
+                        </div>
+                        <label>
+                          Note
+                          <input name="note" required />
+                        </label>
+                        <div>
+                          <SubmitButton>Close back order</SubmitButton>
+                        </div>
+                      </form>
+                    </Modal>
                   </td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         ) : (
           <Empty>No back orders.</Empty>
         )}

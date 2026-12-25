@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Flash } from "@/components/flash";
-import { Empty, PageHead, todayISO } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
+import { CardHead, Empty, PageHead, todayISO, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { date, label } from "@/lib/format";
 import { money } from "@/lib/money";
@@ -26,11 +27,14 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
 
   return (
     <>
-      <PageHead title="Customer payments" sub="Record ACH, card or other payments against invoices. Card surcharges never count as profit." />
+      <PageHead
+        title="Customer payments"
+        sub="Record ACH, card or other payments against invoices. Card surcharges never count as profit."
+      />
       <Flash searchParams={searchParams} />
-      <form className="row" style={{ marginBottom: 14 }}>
+      <form className="card row">
         <label style={{ maxWidth: 360 }}>
-          Customer
+          Record a payment from
           <select name="customer" defaultValue={customerId}>
             <option value="">Choose…</option>
             {customers?.map((c) => (
@@ -47,6 +51,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
 
       {customerId && (
         <div className="card">
+          <CardHead title="New payment" note="The amounts applied must add up to the payment amount." />
           {open?.length ? (
             <form action={recordPayment} className="form">
               <input type="hidden" name="customer_id" value={customerId} />
@@ -78,13 +83,13 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
                   <input name="reference" />
                 </label>
               </div>
-              <table>
+              <Table>
                 <thead>
                   <tr>
                     <th>Invoice</th>
                     <th>Due</th>
                     <th className="num">Balance</th>
-                    <th>Apply $</th>
+                    <th className="num">Apply $</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -96,16 +101,21 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
                       </td>
                       <td>{date(i.due_date)}</td>
                       <td className="num">{money(i.balance)}</td>
-                      <td>
-                        <input className="amt" name={`alloc_${i.id}`} inputMode="decimal" placeholder={i.balance} />
+                      <td className="num">
+                        <input
+                          className="amt"
+                          aria-label={`Apply to ${i.invoice_number}`}
+                          name={`alloc_${i.id}`}
+                          inputMode="decimal"
+                          placeholder={i.balance}
+                        />
                       </td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
-              <p className="note">The amounts applied must add up to the payment amount.</p>
+              </Table>
               <div>
-                <button>Record payment</button>
+                <SubmitButton>Record payment</SubmitButton>
               </div>
             </form>
           ) : (
@@ -115,9 +125,9 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
       )}
 
       <div className="card">
-        <h2 style={{ marginTop: 0 }}>Recent payments</h2>
+        <CardHead title="Recent payments" />
         {recent?.length ? (
-          <table>
+          <Table>
             <thead>
               <tr>
                 <th>Date</th>
@@ -140,7 +150,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         ) : (
           <Empty>No payments yet.</Empty>
         )}

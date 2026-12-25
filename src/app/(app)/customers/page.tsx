@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { CustomerFields } from "@/components/customer-fields";
 import { Flash } from "@/components/flash";
-import { Empty, PageHead } from "@/components/ui";
+import { Modal } from "@/components/modal";
+import { SubmitButton } from "@/components/submit-button";
+import { Empty, PageHead, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { pct } from "@/lib/money";
 import { saveCustomer } from "../record-actions";
@@ -12,16 +14,32 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
   const supabase = await createClient();
   const today = new Date().toISOString().slice(0, 10);
   const [{ data: customers }, { data: markups }] = await Promise.all([
-    supabase.from("customers").select("id, company_name, contact_name, email, ship_to_state, payment_terms_days, resale_exempt").order("company_name"),
-    supabase.from("customer_markup_terms").select("customer_id, markup_pct::text").lte("starts_on", today).or(`ends_on.is.null,ends_on.gte.${today}`),
+    supabase
+      .from("customers")
+      .select("id, company_name, contact_name, email, ship_to_state, payment_terms_days, resale_exempt")
+      .order("company_name"),
+    supabase
+      .from("customer_markup_terms")
+      .select("customer_id, markup_pct::text")
+      .lte("starts_on", today)
+      .or(`ends_on.is.null,ends_on.gte.${today}`),
   ]);
   return (
     <>
-      <PageHead title="Customers" sub="Companies we sell frames to, and their dated markup." />
+      <PageHead title="Customers" sub="Companies we sell frames to, and their dated markup.">
+        <Modal trigger="Add customer" title="Add a customer">
+          <form action={saveCustomer} className="form">
+            <CustomerFields />
+            <div>
+              <SubmitButton>Add customer</SubmitButton>
+            </div>
+          </form>
+        </Modal>
+      </PageHead>
       <Flash searchParams={searchParams} />
       <div className="card">
         {customers?.length ? (
-          <table>
+          <Table>
             <thead>
               <tr>
                 <th>Customer</th>
@@ -48,19 +66,10 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                 );
               })}
             </tbody>
-          </table>
+          </Table>
         ) : (
           <Empty>No customers yet.</Empty>
         )}
-      </div>
-      <div className="card">
-        <h2 style={{ marginTop: 0 }}>Add a customer</h2>
-        <form action={saveCustomer} className="form">
-          <CustomerFields />
-          <div>
-            <button>Add customer</button>
-          </div>
-        </form>
       </div>
     </>
   );

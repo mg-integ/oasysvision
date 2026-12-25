@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Flash } from "@/components/flash";
-import { Empty, PageHead } from "@/components/ui";
+import { Empty, PageHead, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 
@@ -27,7 +27,7 @@ export default async function ReceivingsPage({ searchParams }: PageProps<"/recei
       </div>
       <div className="card">
         {data?.length ? (
-          <table>
+          <Table>
             <thead>
               <tr>
                 <th>Received</th>
@@ -60,12 +60,16 @@ export default async function ReceivingsPage({ searchParams }: PageProps<"/recei
                   <td className="num">{r.quantity}</td>
                   <td>{r.shipped_on ? date(r.shipped_on) : <span className="badge warn">Not yet</span>}</td>
                   <td>
-                    {r.invoice_id ? <Link href={`/invoices/${r.invoice_id}`}>{r.invoice_number}</Link> : <span className="badge warn">Not yet</span>}
+                    {r.invoice_id ? (
+                      <Link href={`/invoices/${r.invoice_id}`}>{r.invoice_number}</Link>
+                    ) : (
+                      <span className="badge warn">Not yet</span>
+                    )}
                   </td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         ) : (
           <Empty>{show === "todo" ? "Every shipment is invoiced." : "No shipments yet."}</Empty>
         )}

@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Flash } from "@/components/flash";
-import { Empty, PageHead } from "@/components/ui";
+import { Modal } from "@/components/modal";
+import { SubmitButton } from "@/components/submit-button";
+import { CardHead, Empty, PageHead, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { saveBrandProfit } from "../../flow-actions";
 import { addFrame, saveBrand } from "../../record-actions";
@@ -23,15 +25,23 @@ export default async function BrandPage({ params, searchParams }: PageProps<"/br
 
   return (
     <>
-      <PageHead title={brand.name} sub={[brand.payment_terms, brand.minimums, brand.return_policy].filter(Boolean).join(" · ")} />
+      <PageHead
+        back={{ href: "/brands", label: "Brands and frames" }}
+        title={brand.name}
+        sub={[brand.payment_terms, brand.minimums, brand.return_policy].filter(Boolean).join(" · ")}
+      />
       <Flash searchParams={searchParams} />
 
       <div className="card">
-        <h2 style={{ marginTop: 0 }}>Our profit on {brand.name}</h2>
-        <p className="note">
-          Added on top of the customer&apos;s discounted price: a percent (usually 5%) or dollars per frame. Each brand PO copies it
-          when it is made and can be changed on that PO until it is invoiced.
-        </p>
+        <CardHead
+          title={`Our profit on ${brand.name}`}
+          note={
+            <>
+              Added on top of the customer&apos;s discounted price: a percent (usually 5%) or dollars per frame. Each brand PO copies it
+              when it is made and can be changed on that PO until it is invoiced.
+            </>
+          }
+        />
         <form action={saveBrandProfit} className="form">
           <input type="hidden" name="id" value={id} />
           <div className="row">
@@ -49,8 +59,8 @@ export default async function BrandPage({ params, searchParams }: PageProps<"/br
           </div>
           <h3>Reading {brand.name}&apos;s invoices</h3>
           <p className="note">
-            PDF invoices are read line by line. For Excel or CSV invoices, give the column names if the app doesn&apos;t find them by
-            itself (leave blank to let it guess).
+            PDF invoices are read line by line. For Excel or CSV invoices, give the column names if the app doesn&apos;t find them by itself
+            (leave blank to let it guess).
           </p>
           <div className="row">
             <label>
@@ -71,26 +81,57 @@ export default async function BrandPage({ params, searchParams }: PageProps<"/br
             </label>
           </div>
           <div>
-            <button>Save</button>
+            <SubmitButton>Save</SubmitButton>
           </div>
         </form>
-        <p className="note">
+        <p className="note" style={{ marginTop: 16 }}>
           The discounts (what {brand.name} gives us and what we give the customer) are set per store, on each store&apos;s page:{" "}
-          {accounts.length ? accounts.map((a, i) => (
-            <span key={a.id}>
-              {i > 0 && ", "}
-              <Link href={`/stores/${a.store_id}`}>{a.stores?.name}</Link>
-            </span>
-          )) : "no stores yet"}
+          {accounts.length
+            ? accounts.map((a, i) => (
+                <span key={a.id}>
+                  {i > 0 && ", "}
+                  <Link href={`/stores/${a.store_id}`}>{a.stores?.name}</Link>
+                </span>
+              ))
+            : "no stores yet"}
           .
         </p>
       </div>
 
       <div className="card">
-        <h2 style={{ marginTop: 0 }}>Frames</h2>
-        <p className="note">Frames carry no price: the list cost is typed from each brand PO.</p>
+        <CardHead title="Frames" note="Frames carry no price: the list cost is typed from each brand PO.">
+          <Modal secondary trigger="Add frame" title="Add a frame">
+            <form action={addFrame} className="form">
+              <input type="hidden" name="brand_id" value={id} />
+              <input type="hidden" name="back" value={here} />
+              <label>
+                Model
+                <input name="model" required />
+              </label>
+              <label>
+                Color
+                <input name="color" />
+              </label>
+              <label>
+                Size
+                <input name="size" />
+              </label>
+              <label>
+                Collection
+                <input name="collection" />
+              </label>
+              <label>
+                UPC
+                <input name="upc" />
+              </label>
+              <div>
+                <SubmitButton>Add frame</SubmitButton>
+              </div>
+            </form>
+          </Modal>
+        </CardHead>
         {frames?.length ? (
-          <table>
+          <Table>
             <thead>
               <tr>
                 <th>Model</th>
@@ -111,41 +152,14 @@ export default async function BrandPage({ params, searchParams }: PageProps<"/br
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         ) : (
           <Empty>No frames yet.</Empty>
         )}
-        <form action={addFrame} className="row" style={{ marginTop: 12 }}>
-          <input type="hidden" name="brand_id" value={id} />
-          <input type="hidden" name="back" value={here} />
-          <label>
-            Model
-            <input name="model" required />
-          </label>
-          <label>
-            Color
-            <input name="color" />
-          </label>
-          <label>
-            Size
-            <input name="size" />
-          </label>
-          <label>
-            Collection
-            <input name="collection" />
-          </label>
-          <label>
-            UPC
-            <input name="upc" />
-          </label>
-          <div>
-            <button>Add frame</button>
-          </div>
-        </form>
       </div>
 
       <div className="card">
-        <h2 style={{ marginTop: 0 }}>Brand terms</h2>
+        <CardHead title="Brand terms" />
         <form action={saveBrand} className="form">
           <input type="hidden" name="id" value={id} />
           <div className="row">
@@ -171,7 +185,7 @@ export default async function BrandPage({ params, searchParams }: PageProps<"/br
             <textarea name="notes" defaultValue={brand.notes ?? ""} />
           </label>
           <div>
-            <button>Save brand</button>
+            <SubmitButton>Save brand</SubmitButton>
           </div>
         </form>
       </div>

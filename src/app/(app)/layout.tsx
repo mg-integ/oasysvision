@@ -1,56 +1,54 @@
-import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
+import { Icon } from "@/components/icons";
+import { ShellFrame } from "@/components/shell-nav";
 import { requireInternal } from "@/lib/auth";
 import { label } from "@/lib/format";
 import { signOut } from "@/app/login/actions";
+import Loading from "./loading";
 
 // Every page here is per-user and live, so the whole shell renders at request time inside Suspense.
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
-    <Suspense fallback={<div className="main sub">Loading…</div>}>
+    <Suspense fallback={<ShellLoading />}>
       <Shell>{children}</Shell>
     </Suspense>
+  );
+}
+
+/** The empty frame shown for the moment before the signed-in person is known. */
+function ShellLoading() {
+  return (
+    <div className="shell">
+      <aside className="side" />
+      <div>
+        <div className="top" />
+        <div className="main">
+          <Loading />
+        </div>
+      </div>
+    </div>
   );
 }
 
 async function Shell({ children }: { children: ReactNode }) {
   const profile = await requireInternal();
   return (
-    <div className="shell">
-      <aside className="side">
-        {/* Two-colour logo on a light background, per the brand guide. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/oasys-vision-two-color.svg" alt="Oasys Vision" />
-        <nav>
-          <Link href="/">Overview</Link>
-          <div className="group">Orders</div>
-          <Link href="/orders">Customer POs</Link>
-          <Link href="/brand-pos">Brand POs</Link>
-          <Link href="/orders/new">Upload customer PO</Link>
-          <Link href="/receive">Receive brand invoice</Link>
-          <Link href="/receivings">Shipments</Link>
-          <Link href="/back-orders">Back orders</Link>
-          <div className="group">Money</div>
-          <Link href="/invoices">Invoices</Link>
-          <Link href="/payments">Customer payments</Link>
-          <Link href="/store-payouts">Store payouts</Link>
-          <Link href="/profit">Profit</Link>
-          <div className="group">Records</div>
-          <Link href="/customers">Customers</Link>
-          <Link href="/stores">Stores</Link>
-          <Link href="/brands">Brands and frames</Link>
-          <Link href="/settings">Settings</Link>
-        </nav>
+    <ShellFrame
+      who={
         <div className="who">
-          {profile.full_name ?? profile.email}
-          <br />
-          {label(profile.role)}
-          <form action={signOut} style={{ marginTop: 8 }}>
-            <button className="secondary small">Sign out</button>
+          <div className="name">
+            <div>{profile.full_name ?? profile.email}</div>
+            <div>{label(profile.role)}</div>
+          </div>
+          <form action={signOut}>
+            <button aria-label="Sign out" title="Sign out">
+              <Icon name="signout" />
+            </button>
           </form>
         </div>
-      </aside>
-      <main className="main">{children}</main>
-    </div>
+      }
+    >
+      {children}
+    </ShellFrame>
   );
 }

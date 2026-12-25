@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Flash } from "@/components/flash";
-import { Empty, PageHead, todayISO } from "@/components/ui";
+import { SubmitButton } from "@/components/submit-button";
+import { CardHead, Empty, PageHead, todayISO, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { date, label } from "@/lib/format";
 import { money } from "@/lib/money";
@@ -17,7 +18,11 @@ export default async function StorePayoutsPage({ searchParams }: PageProps<"/sto
     storeId
       ? supabase.from("v_profit_lines").select("*").eq("store_id", storeId).eq("store_paid", false).order("entry_date")
       : Promise.resolve({ data: [] as Record<string, never>[] }),
-    supabase.from("store_payouts").select("id, paid_on, method, amount::text, reference, stores(name)").order("paid_on", { ascending: false }).limit(30),
+    supabase
+      .from("store_payouts")
+      .select("id, paid_on, method, amount::text, reference, stores(name)")
+      .order("paid_on", { ascending: false })
+      .limit(30),
   ]);
 
   return (
@@ -28,7 +33,7 @@ export default async function StorePayoutsPage({ searchParams }: PageProps<"/sto
       />
       <Flash searchParams={searchParams} />
       <div className="card">
-        <table>
+        <Table>
           <thead>
             <tr>
               <th>Store</th>
@@ -49,16 +54,19 @@ export default async function StorePayoutsPage({ searchParams }: PageProps<"/sto
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </div>
 
       {storeId && (
         <div className="card">
-          <h2 style={{ marginTop: 0 }}>Unpaid lines for {balances?.find((b) => b.store_id === storeId)?.store}</h2>
+          <CardHead
+            title={`Unpaid lines for ${balances?.find((b) => b.store_id === storeId)?.store ?? "this store"}`}
+            note="The payout is the total owed on the ticked lines, worked out by the database."
+          />
           {lines?.length ? (
             <form action={recordStorePayout} className="form">
               <input type="hidden" name="store_id" value={storeId} />
-              <table>
+              <Table>
                 <thead>
                   <tr>
                     <th>Pay</th>
@@ -75,7 +83,13 @@ export default async function StorePayoutsPage({ searchParams }: PageProps<"/sto
                   {lines.map((l) => (
                     <tr key={l.id}>
                       <td>
-                        <input type="checkbox" name="profit_line" value={l.id} defaultChecked={l.invoice_status === "paid"} aria-label="Pay this line" />
+                        <input
+                          type="checkbox"
+                          name="profit_line"
+                          value={l.id}
+                          defaultChecked={l.invoice_status === "paid"}
+                          aria-label="Pay this line"
+                        />
                       </td>
                       <td>{date(l.entry_date)}</td>
                       <td>
@@ -93,7 +107,7 @@ export default async function StorePayoutsPage({ searchParams }: PageProps<"/sto
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
               <div className="row">
                 <label>
                   Paid on
@@ -113,9 +127,8 @@ export default async function StorePayoutsPage({ searchParams }: PageProps<"/sto
                   <input name="reference" />
                 </label>
               </div>
-              <p className="note">The payout amount is the total owed on the ticked lines, worked out by the database.</p>
               <div>
-                <button>Record payout</button>
+                <SubmitButton>Record payout</SubmitButton>
               </div>
             </form>
           ) : (
@@ -125,9 +138,9 @@ export default async function StorePayoutsPage({ searchParams }: PageProps<"/sto
       )}
 
       <div className="card">
-        <h2 style={{ marginTop: 0 }}>Recent payouts</h2>
+        <CardHead title="Recent payouts" />
         {recent?.length ? (
-          <table>
+          <Table>
             <thead>
               <tr>
                 <th>Date</th>
@@ -148,7 +161,7 @@ export default async function StorePayoutsPage({ searchParams }: PageProps<"/sto
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         ) : (
           <Empty>No payouts yet.</Empty>
         )}

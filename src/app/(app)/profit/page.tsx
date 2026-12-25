@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Flash } from "@/components/flash";
-import { Empty, PageHead, Stat } from "@/components/ui";
+import { Badge, Empty, PageHead, Stat, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 import { money } from "@/lib/money";
@@ -63,13 +63,10 @@ export default async function ProfitPage({ searchParams }: PageProps<"/profit">)
 
   return (
     <>
-      <PageHead
-        title="Profit"
-        sub="Profit = invoice before shipping and tax − the store's cost. The store gets its payout; Oasys Vision's share is split between owner and partner."
-      />
+      <PageHead title="Profit" sub="What each sale made, and how it is shared between the store, the owner and the partner." />
       <Flash searchParams={searchParams} />
       {error && <div className="flash error">{error.message}</div>}
-      <form className="card row">
+      <form className="card row filters">
         <label>
           From
           <input type="date" name="from" defaultValue={filters.from ?? ""} />
@@ -112,42 +109,45 @@ export default async function ProfitPage({ searchParams }: PageProps<"/profit">)
           </select>
         </label>
         <label>
-          Order (PO number)
+          PO number
           <input name="po" defaultValue={filters.po ?? ""} />
         </label>
-        <div>
-          <button>Filter</button> <Link href="/profit">Clear</Link>
+        <div className="actions">
+          <button className="secondary">Filter</button>
+          {Object.values(filters).some(Boolean) && <Link href="/profit">Clear</Link>}
         </div>
       </form>
 
       {s && (
         <>
           <div className="stats">
-            <Stat k="Frames" v={s.frames} />
-            <Stat k="Revenue (before shipping and tax)" v={money(s.revenue)} />
-            <Stat k="Store cost" v={money(s.store_cost)} />
-            <Stat k="Profit" v={money(s.profit)} />
-            <Stat k="Store payouts" v={money(s.store_payout)} />
-            <Stat k="Oasys Vision share" v={money(s.oasys_share)} />
+            <Stat k="Revenue" v={money(s.revenue)} s="Before shipping and tax" />
+            <Stat k="Store cost" v={money(s.store_cost)} s={`${s.frames} frames`} />
+            <Stat k="Profit" v={money(s.profit)} s="Revenue less store cost" />
+            <Stat k="Store payouts" v={money(s.store_payout)} s="The stores' share" />
+            <Stat k="Oasys Vision share" v={money(s.oasys_share)} s="Profit less payouts" />
           </div>
           <div className="stats">
-            <Stat k="Owner (sales)" v={money(s.owner_share)} />
-            <Stat k="Partner (sales)" v={money(s.partner_share)} />
-            <Stat k="Rebates received (our part)" v={money(s.rebates_received_oasys)} />
-            <Stat k="Owner total" v={money(s.owner_total)} />
-            <Stat k="Partner total" v={money(s.partner_total)} />
-            <Stat k="Rebates expected (not in profit)" v={money(s.rebates_pending)} />
+            <Stat k="Owner total" v={money(s.owner_total)} s={`Sales ${money(s.owner_share)} · rebates ${money(s.rebates_owner)}`} />
+            <Stat
+              k="Partner total"
+              v={money(s.partner_total)}
+              s={`Sales ${money(s.partner_share)} · rebates ${money(s.rebates_partner)}`}
+            />
+            <Stat k="Rebates received" v={money(s.rebates_received_oasys)} s="Our part" />
+            <Stat k="Rebates expected" v={money(s.rebates_pending)} s="Not in profit yet" />
           </div>
-          {s.loss_lines > 0 && <div className="flash error">{s.loss_lines} line(s) paid the store more than their profit. Review them below.</div>}
+          {s.loss_lines > 0 && (
+            <div className="flash error">{s.loss_lines} line(s) paid the store more than their profit. Review them below.</div>
+          )}
         </>
       )}
 
       <div className="card">
         {lines?.length ? (
-          <table>
+          <Table>
             <thead>
               <tr>
-                <th>Date</th>
                 <th>Invoice</th>
                 <th>Customer / PO</th>
                 <th>Store / brand</th>
@@ -164,11 +164,13 @@ export default async function ProfitPage({ searchParams }: PageProps<"/profit">)
             <tbody>
               {lines.map((l) => (
                 <tr key={l.id}>
-                  <td>{date(l.entry_date)}</td>
                   <td>
                     <Link href={`/invoices/${l.invoice_id}`}>{l.invoice_number}</Link>
-                    {l.is_credit && <div className="note">Credit {l.credit_number}</div>}
-                    {l.loss_flag && <div className="badge bad">Review</div>}
+                    <div className="note">
+                      {l.is_credit && `Credit ${l.credit_number} · `}
+                      {date(l.entry_date)}
+                    </div>
+                    {l.loss_flag && <Badge value="bad" text="Review" />}
                   </td>
                   <td>
                     {l.customer}
@@ -189,7 +191,7 @@ export default async function ProfitPage({ searchParams }: PageProps<"/profit">)
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         ) : (
           <Empty>No sales match these filters.</Empty>
         )}

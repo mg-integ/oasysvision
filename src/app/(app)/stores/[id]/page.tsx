@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 import { Flash } from "@/components/flash";
-import { TermDates } from "@/components/terms";
-import { Empty, PageHead, todayISO } from "@/components/ui";
+import { payoutText, TermDates } from "@/components/terms";
+import { Modal } from "@/components/modal";
+import { SubmitButton } from "@/components/submit-button";
+import { Badge, CardHead, Empty, PageHead, Stat, todayISO } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { date, label } from "@/lib/format";
 import { money, pct } from "@/lib/money";
@@ -13,8 +15,8 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
   const { id } = await params;
   const here = `/stores/${id}`;
   const supabase = await createClient();
-  const [{ data: store }, { data: accounts }, { data: brands }, { data: payouts }, { data: recent }, { data: balance }] =
-    await Promise.all([
+  const [{ data: store }, { data: accounts }, { data: brands }, { data: payouts }, { data: recent }, { data: balance }] = await Promise.all(
+    [
       supabase.from("stores").select("*").eq("id", id).single(),
       supabase
         .from("store_brand_accounts")
@@ -26,9 +28,16 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
         .select("id, method, rate_pct::text, flat_amount::text, starts_on, ends_on, note")
         .eq("store_id", id)
         .order("starts_on", { ascending: false }),
-      supabase.from("customer_pos").select("source_headers").eq("store_id", id).not("source_headers", "is", null).order("created_at", { ascending: false }).limit(20),
+      supabase
+        .from("customer_pos")
+        .select("source_headers")
+        .eq("store_id", id)
+        .not("source_headers", "is", null)
+        .order("created_at", { ascending: false })
+        .limit(20),
       supabase.from("v_store_balances").select("*").eq("store_id", id).maybeSingle(),
-    ]);
+    ],
+  );
   if (!store) notFound();
   const today = todayISO();
   const current = (payouts ?? []).find((t) => t.starts_on <= today && (!t.ends_on || t.ends_on >= today)) ?? null;
@@ -38,22 +47,27 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
   return (
     <>
       <PageHead
+        back={{ href: "/stores", label: "Stores" }}
         title={store.name}
-        sub={
-          <>
-            Due now {money(balance?.due_now ?? "0")} · not yet due {money(balance?.not_yet_due ?? "0")} · paid to date{" "}
-            {money(balance?.paid_to_date ?? "0")}
-          </>
-        }
+        status={!store.active && <Badge value="warn" text="Inactive" />}
       />
       <Flash searchParams={searchParams} />
+      <div className="stats">
+        <Stat k="Due now" v={money(balance?.due_now ?? "0")} href={`/store-payouts?store=${id}`} />
+        <Stat k="Waiting on customer payment" v={money(balance?.not_yet_due ?? "0")} href={`/store-payouts?store=${id}`} />
+        <Stat k="Paid to date" v={money(balance?.paid_to_date ?? "0")} />
+      </div>
 
       <div className="card">
-        <h2 style={{ marginTop: 0 }}>Profit share</h2>
-        <p className="note">
-          The store&apos;s share of the profit on each order it places; Oasys keeps the rest. Paid once the customer pays. Orders keep
-          the share in force on their PO date.
-        </p>
+        <CardHead
+          title="Profit share"
+          note={
+            <>
+              The store&apos;s share of the profit on each order it places; Oasys keeps the rest. Paid once the customer pays. Orders keep
+              the share in force on their PO date.
+            </>
+          }
+        />
         {current?.method === "profit_pct" ? (
           <p>
             Now: <strong>{pct(current.rate_pct)}</strong> to {store.name}, since {date(current.starts_on)}.
@@ -67,7 +81,12 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
           <input type="hidden" name="store_id" value={id} />
           <label>
             Store&apos;s share of the profit %
-            <input name="share_pct" inputMode="decimal" defaultValue={current?.method === "profit_pct" ? Number(current.rate_pct).toString() : "50"} required />
+            <input
+              name="share_pct"
+              inputMode="decimal"
+              defaultValue={current?.method === "profit_pct" ? Number(current.rate_pct).toString() : "50"}
+              required
+            />
           </label>
           <label>
             From
@@ -78,7 +97,7 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
             <input name="note" />
           </label>
           <div>
-            <button>Save share</button>
+            <SubmitButton>Save share</SubmitButton>
           </div>
         </form>
         {(payouts?.length ?? 0) > 1 && (
@@ -87,8 +106,7 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
             <ul>
               {payouts!.slice(1).map((t) => (
                 <li key={t.id}>
-                  {t.method === "flat_per_frame" ? money(t.flat_amount) : pct(t.rate_pct)} {label(t.method)} ·{" "}
-                  <TermDates startsOn={t.starts_on} endsOn={t.ends_on} />
+                  {payoutText(t)} · <TermDates startsOn={t.starts_on} endsOn={t.ends_on} />
                 </li>
               ))}
             </ul>
@@ -96,80 +114,103 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
         )}
       </div>
 
-      <h2>Brands through {store.name}</h2>
-      <p className="note">
-        For each brand: the discount the brand gives us, the discount we give the customer, and how the customer&apos;s PO file is changed
-        before it goes to the brand. Account numbers only; brand account passwords are never stored here.
-      </p>
-      {accounts?.length ? (
-        accounts.map((a) => {
-          const brand = (a.brands as unknown as { name: string } | null)?.name ?? "";
-          return (
-            <details key={a.id} className="card" open={accounts.length === 1}>
-              <summary>
-                <strong>{brand}</strong> · account {a.account_number} · we get {pct(a.brand_discount_pct)} off, customer gets{" "}
-                {pct(a.customer_discount_pct)} off · {(a.po_columns as unknown[]).length ? `${(a.po_columns as unknown[]).length} columns sent` : "all columns sent"}
-              </summary>
-              <form action={saveAccountRules} className="form">
-                <input type="hidden" name="id" value={a.id} />
-                <input type="hidden" name="back" value={here} />
-                <div className="row">
-                  <label>
-                    Account number
-                    <input name="account_number" defaultValue={a.account_number} required />
-                  </label>
-                  <label>
-                    Discount we get from {brand} %
-                    <input name="brand_discount_pct" inputMode="decimal" defaultValue={Number(a.brand_discount_pct).toString()} required />
-                  </label>
-                  <label>
-                    Discount we give the customer %
-                    <input name="customer_discount_pct" inputMode="decimal" defaultValue={Number(a.customer_discount_pct).toString()} required />
-                  </label>
-                  <label>
-                    File for {brand}
-                    <select name="po_file_type" defaultValue={a.po_file_type}>
-                      <option value="xlsx">Excel (.xlsx)</option>
-                      <option value="csv">CSV</option>
-                    </select>
-                  </label>
-                </div>
-                <h3>Columns in the file for {brand}</h3>
-                <ColumnRules name="po_columns" saved={a.po_columns as { from: string; to: string }[]} known={knownHeaders} />
-                <div>
-                  <button>Save {brand} rules</button>
-                </div>
-              </form>
-            </details>
-          );
-        })
-      ) : (
-        <Empty>No brands yet.</Empty>
-      )}
-      <form action={addBrandAccount} className="row card">
-        <input type="hidden" name="store_id" value={id} />
-        <input type="hidden" name="back" value={here} />
-        <label>
-          Add a brand
-          <select name="brand_id" required>
-            {brands?.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Account number
-          <input name="account_number" required />
-        </label>
-        <div>
-          <button>Add brand</button>
-        </div>
-      </form>
+      <CardHead
+        title={`Brands through ${store.name}`}
+        note={
+          <>
+            For each brand: the discount the brand gives us, the discount we give the customer, and how the customer&apos;s PO file is
+            changed before it goes to the brand. Account numbers only; brand account passwords are never stored here.
+          </>
+        }
+      >
+        <Modal secondary trigger="Add brand" title="Add a brand account">
+          <form action={addBrandAccount} className="form">
+            <input type="hidden" name="store_id" value={id} />
+            <input type="hidden" name="back" value={here} />
+            <label>
+              Brand
+              <select name="brand_id" required>
+                {brands?.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Account number
+              <input name="account_number" required />
+            </label>
+            <div>
+              <SubmitButton>Add brand</SubmitButton>
+            </div>
+          </form>
+        </Modal>
+      </CardHead>
+      <div className="card stack">
+        {accounts?.length ? (
+          accounts.map((a) => {
+            const brand = (a.brands as unknown as { name: string } | null)?.name ?? "";
+            return (
+              <details key={a.id} open={accounts.length === 1}>
+                <summary>
+                  {brand}
+                  <span className="note">
+                    We get {pct(a.brand_discount_pct)}, customer gets {pct(a.customer_discount_pct)} ·{" "}
+                    {(a.po_columns as unknown[]).length ? `${(a.po_columns as unknown[]).length} columns sent` : "all columns sent"} ·{" "}
+                    {a.account_number}
+                  </span>
+                </summary>
+                <form action={saveAccountRules} className="form">
+                  <input type="hidden" name="id" value={a.id} />
+                  <input type="hidden" name="back" value={here} />
+                  <div className="row">
+                    <label>
+                      Account number
+                      <input name="account_number" defaultValue={a.account_number} required />
+                    </label>
+                    <label>
+                      Discount we get from {brand} %
+                      <input
+                        name="brand_discount_pct"
+                        inputMode="decimal"
+                        defaultValue={Number(a.brand_discount_pct).toString()}
+                        required
+                      />
+                    </label>
+                    <label>
+                      Discount we give the customer %
+                      <input
+                        name="customer_discount_pct"
+                        inputMode="decimal"
+                        defaultValue={Number(a.customer_discount_pct).toString()}
+                        required
+                      />
+                    </label>
+                    <label>
+                      File for {brand}
+                      <select name="po_file_type" defaultValue={a.po_file_type}>
+                        <option value="xlsx">Excel (.xlsx)</option>
+                        <option value="csv">CSV</option>
+                      </select>
+                    </label>
+                  </div>
+                  <h3>Columns in the file for {brand}</h3>
+                  <ColumnRules name="po_columns" saved={a.po_columns as { from: string; to: string }[]} known={knownHeaders} />
+                  <div>
+                    <SubmitButton>Save {brand} rules</SubmitButton>
+                  </div>
+                </form>
+              </details>
+            );
+          })
+        ) : (
+          <Empty>No brands yet.</Empty>
+        )}
+      </div>
 
       <div className="card">
-        <h2 style={{ marginTop: 0 }}>Details</h2>
+        <CardHead title="Details" />
         <form action={saveStore} className="form">
           <input type="hidden" name="id" value={id} />
           <div className="row">
@@ -202,7 +243,7 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
             <input type="checkbox" name="active" defaultChecked={store.active} /> Active
           </label>
           <div>
-            <button>Save details</button>
+            <SubmitButton>Save details</SubmitButton>
           </div>
         </form>
       </div>
