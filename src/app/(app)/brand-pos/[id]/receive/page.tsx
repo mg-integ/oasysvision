@@ -156,21 +156,16 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
               Received and shipped on
               <input type="date" name="received_on" defaultValue={todayISO()} required />
             </label>
-          </div>
-          <ReceiveTable lines={lines} items={items} />
-          <div className="card form">
             <label>
               Notes
               <input name="notes" />
             </label>
-            <div className="form-foot">
-              <SubmitButton>Mark checked items shipped</SubmitButton>
-              <span className="note">
-                Our cost is the brand invoice&apos;s net amount when it is filled in; otherwise the price less this PO&apos;s brand discount
-                of {pct(bpo.brand_discount_pct)}.
-              </span>
-            </div>
           </div>
+          <ReceiveTable lines={lines} items={items} />
+          <p className="note">
+            Our cost is the brand invoice&apos;s net amount when it is filled in; otherwise the price less this PO&apos;s brand discount of{" "}
+            {pct(bpo.brand_discount_pct)}.
+          </p>
         </form>
       )}
     </>

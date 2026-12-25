@@ -141,12 +141,15 @@ tr.group td, tr.group th { background: var(--bg); }
 tr.group th { color: var(--ink); font-weight: 600; }
 tr.group th:not(:first-child) { padding-left: 12px; }
 tr.group .note { font-weight: 400; margin-left: 6px; }
-/* Stays in view at the bottom of the screen while a long list is being ticked. */
+/* Above a list, and stays in view under the top bar while the list is scrolled and ticked. */
 .bulk {
-  position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #fff; border-top: 1px solid var(--line-strong);
-  margin: 16px calc(var(--pad) * -1) calc(var(--pad) * -1); padding: 12px var(--pad); border-radius: 0 0 var(--radius) var(--radius);
+  position: sticky; top: 60px; z-index: 2; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #fff;
+  border-block: 1px solid var(--line); margin-inline: calc(var(--pad) * -1); padding: 10px var(--pad);
 }
-.bulk > span { color: var(--ink); font-weight: 500; margin-right: 4px; }
+.bulk > label.check { align-items: center; color: var(--ink); font-weight: 500; margin-right: 4px; }
+.bulk > label.check input { margin-top: 0; }
+.bulk > .note + button { margin-left: auto; }
+.card > .bulk + .table-wrap { border-top: 0; }
 .empty { color: var(--muted); padding: 28px 0; text-align: center; }
 .po-list { display: grid; gap: 6px; }
 .po-list > div { display: flex; gap: 10px; align-items: center; white-space: nowrap; }

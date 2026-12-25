@@ -3,6 +3,7 @@ import { Flash } from "@/components/flash";
 import { Badge, Empty, PageHead, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
+import { customerPoTotal } from "@/lib/po-totals";
 
 export const metadata = { title: "Customer POs" };
 
@@ -11,7 +12,7 @@ type Row = {
   po_number: string;
   po_date: string;
   customers: { company_name: string } | null;
-  customer_po_lines: { quantity: number }[];
+  customer_po_lines: Parameters<typeof customerPoTotal>[0];
   brand_pos: { id: string; our_po_number: string; status: string }[];
 };
 
@@ -21,7 +22,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   const supabase = await createClient();
   let query = supabase
     .from("customer_pos")
-    .select("id, po_number, po_date, customers(company_name), customer_po_lines(quantity), brand_pos(id, our_po_number, status)")
+    .select("id, po_number, po_date, customers(company_name), customer_po_lines(quantity, brand_po_lines(qty_closed)), brand_pos(id, our_po_number, status)")
     .order("po_date", { ascending: false })
     .limit(200);
   if (q) {
@@ -60,7 +61,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
                   </td>
                   <td>{r.customers?.company_name}</td>
                   <td>{date(r.po_date)}</td>
-                  <td className="num">{r.customer_po_lines.reduce((s, l) => s + l.quantity, 0)}</td>
+                  <td className="num">{customerPoTotal(r.customer_po_lines)}</td>
                   <td>
                     {r.brand_pos.length === 0 && <span className="badge warn">None yet</span>}
                     <div className="po-list">
