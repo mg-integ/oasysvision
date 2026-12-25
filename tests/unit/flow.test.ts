@@ -50,6 +50,18 @@ test("guesses columns, skips zero quantities and reports unknown brands", async 
   assert.equal(poNumberFromFileName("Pending Vendor-POID-100200-order-list-21_Dec_2026_13_37_14 2.xlsx"), "100200");
 });
 
+test("matches brand names with accents and ampersands however the file writes them", async () => {
+  const file = "UPC,QTY,BRAND\n1,1,CHLOE\n2,1,Chloé\n3,1,DOLCE AND GABBANA\n4,1,Dolce & Gabbana\n";
+  const t = await readTable(Buffer.from(file), "po.csv");
+  const brands = [
+    { id: "c", name: "Chloé" },
+    { id: "d", name: "Dolce & Gabbana" },
+  ];
+  const r = buildLines(t, guessColumns(t.headers), brands, null);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.lines.map((l) => l.brand_id), ["c", "c", "d", "d"]);
+});
+
 test("reads an invoice laid out like a brand PDF (made-up lines)", () => {
   const L = (y: number, ...s: string[]): Line => ({ y, cells: s.map((t, i) => ({ s: t, x: i * 50 })) });
   const inv = parsePdfLines([

@@ -28,7 +28,8 @@ PO and can be changed there until it is invoiced. The customer's own expected pr
 checked against ours and differences are flagged.
 
 `supabase/sample-upgrade.sql` brings a database seeded before this flow up to its sample setup without removing
-anything.
+anything. `supabase/ez-contacts-brands.sql` adds every eyewear brand EZ Contacts lists (names only); run it after the
+seed, and again whenever the list is updated.
 
 ## How the money works (older typed-in flow, still available)
 
