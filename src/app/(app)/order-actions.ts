@@ -158,8 +158,8 @@ export async function ship(form: FormData) {
   const { error } = await supabase.rpc("ov_ship_receiving", {
     p_receiving_id: recId,
     p_shipped_on: str(form, "shipped_on"),
-    p_carrier: str(form, "carrier"),
-    p_tracking_number: str(form, "tracking_number"),
+    p_carrier: null,
+    p_tracking_number: null,
     p_notes: str(form, "notes"),
   });
   if (error) back(`/receivings/${recId}`, dbMessage(error));

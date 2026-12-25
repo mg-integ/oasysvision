@@ -57,3 +57,13 @@ invoices and payments could only be corrected.
 - A customer payment or store payout stops the delete; it has to be deleted first, on its own.
 - Deleting a brand PO keeps the customer PO's frames; the brand PO can be created again from the customer PO.
 - Only the owner and partner can delete. Numbers are not reused, and deleted rows stay in the audit history.
+
+## Shipments from invoices (25 December 2026)
+
+The owner asked to select one or more invoices, make a shipment, and choose from a list of shipping methods that can
+be added to and deleted from. Rules chosen while building:
+
+- One shipment goes to one customer, and an invoice is on one shipment at most.
+- Any staff can create and correct shipments and change the methods; only the owner and partner delete a shipment.
+- Deleting an invoice takes it off its shipment; a shipment with no invoices left goes too.
+- The carrier and tracking boxes on the receiving screens moved here, so tracking is entered in one place.

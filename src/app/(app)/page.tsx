@@ -57,6 +57,7 @@ export default async function Overview() {
     { count: toReceive },
     { data: backOrders },
     { count: toInvoice },
+    { count: toShip },
     { count: late },
     { data: recentRaw },
   ] = await Promise.all([
@@ -67,6 +68,7 @@ export default async function Overview() {
     supabase.from("brand_pos").select("id", { count: "exact", head: true }).in("status", ["submitted", "partially_shipped"]),
     supabase.from("v_back_orders").select("qty_open"),
     supabase.from("v_receivings").select("id", { count: "exact", head: true }).is("invoice_id", null),
+    supabase.from("v_invoices_to_ship").select("id", { count: "exact", head: true }),
     supabase.from("v_invoices").select("id", { count: "exact", head: true }).neq("aging_bucket", "paid").gt("days_overdue", 0),
     supabase
       .from("customer_pos")
@@ -88,7 +90,8 @@ export default async function Overview() {
   const queue = [
     { n: toSend ?? 0, text: "Brand POs to send", href: "/brand-pos?status=new" },
     { n: toReceive ?? 0, text: "Brand POs to receive", href: "/receive" },
-    { n: toInvoice ?? 0, text: "Shipments to invoice", href: "/receivings" },
+    { n: toInvoice ?? 0, text: "Received, to invoice", href: "/receivings" },
+    { n: toShip ?? 0, text: "Invoices to ship", href: "/shipments" },
     { n: late ?? 0, text: "Invoices past due", href: "/invoices" },
     { n: bo, text: "Frames on back order", href: "/back-orders" },
   ];
@@ -185,7 +188,8 @@ export default async function Overview() {
             Download each brand PO&apos;s file, send it, and mark it submitted. When the brand confirms, mark each line&apos;s status.
           </li>
           <li>Upload the brand&apos;s invoice, then scan or check off what arrived. Those frames are marked shipped.</li>
-          <li>Invoice each shipment: brand price less the customer&apos;s discount, plus our profit. 30-day terms.</li>
+          <li>Invoice what arrived: brand price less the customer&apos;s discount, plus our profit. 30-day terms.</li>
+          <li>Put one or more invoices on a shipment, with the shipping method and tracking number.</li>
           <li>Record the customer&apos;s payment; the profit is split with the store.</li>
         </ol>
       </details>

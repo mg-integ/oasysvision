@@ -34,7 +34,7 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
 
   return (
     <>
-      <PageHead title="Invoices" sub="Customer invoices, one per shipment. Issued invoices never change; corrections are credit notes." />
+      <PageHead title="Invoices" sub="Customer invoices, one per brand invoice received. Issued invoices never change; corrections are credit notes." />
       <Flash searchParams={searchParams} />
       <div className="stats">
         {BUCKETS.map((b) => (

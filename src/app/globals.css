@@ -328,6 +328,18 @@ details[open] > summary::before { rotate: 45deg; }
 .login input { min-height: 42px; }
 .login .form button { min-height: 42px; }
 
+/* ---------- Shipments ---------- */
+.method { display: flex; gap: 8px; align-items: flex-end; flex: 1 1 260px; }
+.method > label { flex: 1; }
+.method > button { min-height: 36px; }
+.methods { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow-y: auto; }
+.methods li { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); }
+tr.off td { color: var(--muted); }
+@media (min-width: 861px) {
+  /* The new shipment's details stay in view while invoices are ticked further down. */
+  .ship-form { position: sticky; top: 72px; z-index: 3; box-shadow: 0 6px 18px rgb(16 22 43 / .07); }
+}
+
 /* ---------- Loading ---------- */
 .skeleton { display: grid; gap: 20px; }
 .skeleton i { display: block; border-radius: var(--radius); background: linear-gradient(90deg, #eceef3 25%, #f5f6f9 50%, #eceef3 75%) 0 0 / 300% 100%; animation: sheen 1.4s linear infinite; }
