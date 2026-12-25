@@ -25,3 +25,10 @@ export async function loadInvoice(id: string) {
     notes: raw.notes as string | null,
   };
 }
+
+/** Browsers use the page title as the file name when an invoice is saved as PDF. */
+export async function invoiceTitle(id: string) {
+  const supabase = await createClient();
+  const { data } = await supabase.from("customer_invoices").select("invoice_number").eq("id", id).maybeSingle();
+  return data ? `Invoice ${data.invoice_number}` : "Invoice";
+}
