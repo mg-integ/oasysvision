@@ -36,10 +36,10 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
   return (
     <>
       <PageHead
-        back={{ href: "/receivings", label: "Shipments" }}
-        title={`Shipment of ${date(r.received_on)}`}
+        back={{ href: "/receivings", label: "Received frames" }}
+        title={`Received ${date(r.received_on)}`}
         status={
-          r.invoice_id ? <Badge value="paid" text="Invoiced" /> : <Badge value="warn" text={r.shipment_id ? "To invoice" : "To ship"} />
+          r.invoice_id ? <Badge value="paid" text="Invoiced" /> : <Badge value="warn" text={r.shipment_id ? "To invoice" : "Not marked shipped"} />
         }
         sub={
           <>
@@ -52,7 +52,7 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
         }
       >
         {canDelete && (
-          <DeleteButton kind="shipment" id={id} name={`Shipment of ${date(r.received_on)}`} after={`/brand-pos/${r.brand_po_id}`} />
+          <DeleteButton kind="shipment" id={id} name={`Frames received ${date(r.received_on)}`} after={`/brand-pos/${r.brand_po_id}`} />
         )}
       </PageHead>
       <Flash searchParams={searchParams} />
@@ -91,7 +91,7 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
 
       <div className="grid2">
         <div className="card">
-          <CardHead title="Ship to the customer" />
+          <CardHead title="Mark shipped" />
           {r.shipment_id ? (
             <p>
               Shipped {date(r.shipped_on)} {r.carrier && `by ${r.carrier}`} {r.tracking_number && `· tracking ${r.tracking_number}`}
@@ -104,14 +104,6 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
                   Ship date
                   <input type="date" name="shipped_on" defaultValue={todayISO()} required />
                 </label>
-                <label>
-                  Carrier
-                  <input name="carrier" />
-                </label>
-                <label>
-                  Tracking number
-                  <input name="tracking_number" />
-                </label>
               </div>
               <div>
                 <SubmitButton>Mark shipped</SubmitButton>
@@ -123,7 +115,8 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
           <CardHead title="Invoice what shipped" />
           {r.invoice_id ? (
             <p>
-              Invoiced: <Link href={`/invoices/${r.invoice_id}`}>{r.invoice_number}</Link>
+              Invoiced: <Link href={`/invoices/${r.invoice_id}`}>{r.invoice_number}</Link>. The method and tracking number go on its{" "}
+              <Link href="/shipments">shipment</Link>.
             </p>
           ) : !r.shipment_id ? (
             <p className="note">Mark it shipped first.</p>

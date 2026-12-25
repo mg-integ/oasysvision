@@ -157,14 +157,6 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
               <input type="date" name="received_on" defaultValue={todayISO()} required />
             </label>
             <label>
-              Carrier
-              <input name="carrier" />
-            </label>
-            <label>
-              Tracking number
-              <input name="tracking_number" />
-            </label>
-            <label>
               Notes
               <input name="notes" />
             </label>

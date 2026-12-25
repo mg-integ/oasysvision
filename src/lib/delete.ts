@@ -2,7 +2,7 @@
 import { date } from "./format";
 import { money } from "./money";
 
-export type DeleteKind = "customer_po" | "brand_po" | "shipment" | "invoice" | "credit_note" | "payment" | "payout";
+export type DeleteKind = "customer_po" | "brand_po" | "shipment" | "customer_shipment" | "invoice" | "credit_note" | "payment" | "payout";
 
 export type DeletePreview = {
   removes: { kind: DeleteKind; id: string; name: string; detail?: string; date?: string; frames?: number; amount?: string }[];
@@ -22,7 +22,9 @@ export function removeText(r: DeletePreview["removes"][number]): string {
     case "brand_po":
       return `Brand PO ${r.name} (${r.detail})`;
     case "shipment":
-      return `Shipment of ${date(r.date)}, brand invoice ${r.name} (${count(r.frames ?? 0, "frame")})`;
+      return `Frames received ${date(r.date)}, brand invoice ${r.name} (${count(r.frames ?? 0, "frame")})`;
+    case "customer_shipment":
+      return `Shipment ${r.name}${r.detail ? ` (tracking ${r.detail})` : ""}`;
     case "invoice":
       return `Invoice ${r.name} (${money(r.amount)}) and its profit`;
     default:
@@ -45,8 +47,10 @@ export function effectText(kind: DeleteKind, p: DeletePreview): string {
       return "The customer PO keeps these frames, and you can create the brand PO again from there under a new number.";
     case "shipment":
       return "Its frames go back to open on the brand PO, so you can receive them again.";
+    case "customer_shipment":
+      return "Its invoices stay, and go back to ready to ship. The number isn't used again.";
     case "invoice":
-      return "Its profit comes out of your reports and the shipment goes back to ready to invoice. The number isn't used again. If the customer already has this invoice, a credit note is usually better.";
+      return "Its profit comes out of your reports and the frames go back to ready to invoice. The number isn't used again. If the customer already has this invoice, a credit note is usually better.";
     case "credit_note":
       return "The amount goes back on the invoice's balance, and the store's cost and payout are restored.";
     case "payment":

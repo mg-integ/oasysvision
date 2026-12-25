@@ -250,8 +250,8 @@ export async function receiveAndShip(form: FormData) {
     p_received_on: str(form, "received_on"),
     p_brand_invoice_number: str(form, "brand_invoice_number"),
     p_document_id: doc,
-    p_carrier: str(form, "carrier"),
-    p_tracking_number: str(form, "tracking_number"),
+    p_carrier: null,
+    p_tracking_number: null,
     p_notes: str(form, "notes"),
     p_lines: lines,
   });

@@ -27,7 +27,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
   const { inv, lines } = data;
   const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
-  const [{ data: profit }, { data: credits }, { data: payments }] = await Promise.all([
+  const [{ data: profit }, { data: credits }, { data: payments }, { data: shipLink }] = await Promise.all([
     supabase.from("v_profit_lines").select("*").eq("invoice_id", id).order("entry_date"),
     supabase
       .from("credit_notes")
@@ -38,7 +38,19 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
       .from("customer_payment_allocations")
       .select("id, payment_id, amount::text, customer_payments(received_on, method, reference)")
       .eq("invoice_id", id),
+    supabase
+      .from("customer_shipment_invoices")
+      .select("customer_shipments(id, shipment_number, shipped_on, shipping_method, tracking_number)")
+      .eq("invoice_id", id)
+      .maybeSingle(),
   ]);
+  const shipment = shipLink?.customer_shipments as unknown as {
+    id: string;
+    shipment_number: string;
+    shipped_on: string;
+    shipping_method: string;
+    tracking_number: string | null;
+  } | null;
 
   // Printing this page gives the customer's copy: everything internal is marked noprint.
   return (
@@ -48,7 +60,22 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
           back={{ href: "/invoices", label: "Invoices" }}
           title={`Invoice ${inv.invoice_number}`}
           status={<Badge value={inv.status} />}
-          sub={<Link href={`/orders/${inv.customer_po_id}`}>Customer PO {inv.customer_po_number}</Link>}
+          sub={
+            <>
+              <Link href={`/orders/${inv.customer_po_id}`}>Customer PO {inv.customer_po_number}</Link> ·{" "}
+              {shipment ? (
+                <>
+                  Shipped {date(shipment.shipped_on)} by {shipment.shipping_method} on{" "}
+                  <Link href={`/shipments/${shipment.id}`}>{shipment.shipment_number}</Link>
+                  {shipment.tracking_number && `, tracking ${shipment.tracking_number}`}
+                </>
+              ) : (
+                <>
+                  Not shipped yet: <Link href={`/shipments?invoice=${id}`}>create a shipment</Link>
+                </>
+              )}
+            </>
+          }
         >
           {canDelete && (
             <DeleteButton

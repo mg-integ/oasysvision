@@ -106,10 +106,10 @@ export default async function BrandPoPage({ params, searchParams }: PageProps<"/
             {step(3, invoicedAll, "Invoice the customer")}
             <p className="note">
               {toInvoice.length
-                ? `${toInvoice.length} shipment${toInvoice.length === 1 ? "" : "s"} ready to invoice.`
+                ? `${toInvoice.length} brand invoice${toInvoice.length === 1 ? "" : "s"} received and ready to invoice.`
                 : receivings?.length
-                  ? "Every shipment so far is invoiced."
-                  : "Each shipment gets its own invoice, on 30-day terms."}
+                  ? "Everything received so far is invoiced."
+                  : "Each brand invoice received gets its own customer invoice, on 30-day terms."}
             </p>
             {toInvoice.length > 0 && (
               <div className="btns">
@@ -144,7 +144,7 @@ export default async function BrandPoPage({ params, searchParams }: PageProps<"/
           />
 
           <div className="card">
-            <CardHead title="Shipments" />
+            <CardHead title="Received" />
             {receivings?.length ? (
               <Table>
                 <thead>

@@ -18,7 +18,11 @@ Stack: Next.js (App Router, TypeScript) on Vercel, Supabase Postgres for data an
 4. **Upload the brand's invoice** (PDF, Excel or CSV) and match it to the open PO. Scan UPCs or brand codes, or
    check lines off (Select all). Lines tie to invoice lines by UPC or product code; a line tied by hand teaches the
    app that frame's brand codes. Checked lines are **Shipped**; once every line is, the PO is **Shipped**.
-5. **Invoice each shipment** (30-day terms) and record the payment; the profit is split with the store.
+5. **Invoice what arrived** (30-day terms) and record the payment; the profit is split with the store.
+6. **Ship it** on the Shipments page: tick one or more invoices for the same customer, pick the shipping method and
+   add the tracking number (now or later). An invoice is on one shipment at most. Shipping methods are added and
+   deleted from the same page; past shipments keep the method's name. "Received frames" lists what arrived from the
+   brands; its `shipments` table only marks those frames as shipped, and is separate from `customer_shipments`.
 
 Per frame: our cost is the brand invoice's net amount (or the price less the discount we get from the brand). The
 customer pays the brand price less the discount we give them (both set per store and brand), plus our profit
