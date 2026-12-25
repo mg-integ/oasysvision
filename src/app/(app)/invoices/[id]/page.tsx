@@ -1,0 +1,266 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { DeleteButton } from "@/components/delete-button";
+import { Flash } from "@/components/flash";
+import { Icon } from "@/components/icons";
+import { InvoiceDocument } from "@/components/invoice-document";
+import { Modal } from "@/components/modal";
+import { SubmitButton } from "@/components/submit-button";
+import { Badge, CardHead, Empty, PageHead, todayISO, Table } from "@/components/ui";
+import { isAdmin, requireInternal } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { invoiceTitle, loadInvoice } from "@/lib/invoice-data";
+import { date, label } from "@/lib/format";
+import { money } from "@/lib/money";
+import { createCreditNote } from "../../order-actions";
+
+export async function generateMetadata({ params }: PageProps<"/invoices/[id]">): Promise<Metadata> {
+  const { id } = await params;
+  return { title: { absolute: await invoiceTitle(id) } };
+}
+
+export default async function InvoicePage({ params, searchParams }: PageProps<"/invoices/[id]">) {
+  const { id } = await params;
+  const data = await loadInvoice(id);
+  if (!data) notFound();
+  const { inv, lines } = data;
+  const canDelete = isAdmin(await requireInternal());
+  const supabase = await createClient();
+  const [{ data: profit }, { data: credits }, { data: payments }] = await Promise.all([
+    supabase.from("v_profit_lines").select("*").eq("invoice_id", id).order("entry_date"),
+    supabase
+      .from("credit_notes")
+      .select("id, credit_number, credit_date, reason, note, total::text")
+      .eq("invoice_id", id)
+      .order("credit_date"),
+    supabase
+      .from("customer_payment_allocations")
+      .select("id, payment_id, amount::text, customer_payments(received_on, method, reference)")
+      .eq("invoice_id", id),
+  ]);
+
+  // Printing this page gives the customer's copy: everything internal is marked noprint.
+  return (
+    <>
+      <div className="noprint">
+        <PageHead
+          back={{ href: "/invoices", label: "Invoices" }}
+          title={`Invoice ${inv.invoice_number}`}
+          status={<Badge value={inv.status} />}
+          sub={<Link href={`/orders/${inv.customer_po_id}`}>Customer PO {inv.customer_po_number}</Link>}
+        >
+          {canDelete && (
+            <DeleteButton
+              kind="invoice"
+              id={id}
+              name={`Invoice ${inv.invoice_number}`}
+              after={inv.receiving_id ? `/receivings/${inv.receiving_id}` : "/invoices"}
+            />
+          )}
+          <Modal secondary trigger="Credit note" title="Issue a credit note">
+            <div className="form">
+              <p className="note">
+                Return, defect or unsold: the frames go back to the store, and the store&apos;s cost and payout are reversed. Price
+                correction: enter the amount off (before tax); a store paid a percent of profit shares in it.
+              </p>
+              <form action={createCreditNote} className="form">
+                <input type="hidden" name="invoice_id" value={id} />
+                <div className="row">
+                  <label>
+                    Reason
+                    <select name="reason">
+                      <option value="return">Return</option>
+                      <option value="defect">Defect</option>
+                      <option value="unsold">Unsold</option>
+                      <option value="price_correction">Price correction</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </label>
+                  <label>
+                    Date
+                    <input type="date" name="credit_date" defaultValue={todayISO()} required />
+                  </label>
+                  <label>
+                    Shipping credited $
+                    <input name="shipping_amount" className="amt" inputMode="decimal" />
+                  </label>
+                </div>
+                <Table>
+                  <thead>
+                    <tr>
+                      <th>Line</th>
+                      <th>Frames back</th>
+                      <th>Or amount off $</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lines.map((l) => (
+                      <tr key={l.id}>
+                        <td>
+                          <input type="hidden" name="line" value={l.id} />
+                          {l.description}
+                          <div className="note">
+                            {l.qty_returnable} returnable · {money(l.creditable_amount)} creditable
+                          </div>
+                        </td>
+                        <td>
+                          <input className="qty" type="number" min={0} max={l.qty_returnable} name={`qty_${l.id}`} defaultValue={0} />
+                        </td>
+                        <td>
+                          <input className="amt" name={`amount_${l.id}`} inputMode="decimal" />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+                <label>
+                  Note (required)
+                  <input name="note" required />
+                </label>
+                <div>
+                  <SubmitButton>Issue credit note</SubmitButton>
+                </div>
+              </form>
+            </div>
+          </Modal>
+          <a className="btn" href={`/print/invoices/${id}`} target="_blank">
+            <Icon name="download" />
+            Print or save as PDF
+          </a>
+        </PageHead>
+        <Flash searchParams={searchParams} />
+      </div>
+
+      <div className="card">
+        <InvoiceDocument inv={inv} lines={lines} company={data.company} billTo={data.billTo} notes={data.notes} />
+      </div>
+
+      <div className="card noprint">
+        <CardHead title="Cost and profit" note="Internal. Never on the customer's copy." />
+        <Table>
+          <thead>
+            <tr>
+              <th>Line</th>
+              <th className="num">Qty</th>
+              <th className="num">Revenue</th>
+              <th className="num">Store cost</th>
+              <th className="num">Profit</th>
+              <th className="num">Store payout</th>
+              <th className="num">Oasys Vision</th>
+              <th className="num">Owner</th>
+              <th className="num">Partner</th>
+            </tr>
+          </thead>
+          <tbody>
+            {profit?.map((p) => (
+              <tr key={p.id}>
+                <td>
+                  {p.frame}
+                  <div className="note">
+                    {p.is_credit ? `Credit ${p.credit_number}` : p.store}
+                    {p.loss_flag && (
+                      <>
+                        {" "}
+                        <Badge value="bad" text="Payout over profit: review" />
+                      </>
+                    )}
+                  </div>
+                </td>
+                <td className="num">{p.quantity}</td>
+                <td className="num">{money(p.revenue)}</td>
+                <td className="num">{money(p.store_cost)}</td>
+                <td className="num">{money(p.profit)}</td>
+                <td className="num">
+                  {money(p.store_payout)}
+                  <div className="note">{label(p.payout_method)}</div>
+                </td>
+                <td className="num">{money(p.oasys_share)}</td>
+                <td className="num">{money(p.owner_share)}</td>
+                <td className="num">{money(p.partner_share)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </div>
+
+      <div className="grid2 noprint">
+        <div className="card">
+          <CardHead title="Payments">
+            {inv.status !== "paid" && <Link href={`/payments?customer=${inv.customer_id}`}>Record a payment</Link>}
+          </CardHead>
+          {payments?.length ? (
+            <Table>
+              <thead>
+                <tr>
+                  <th>Received</th>
+                  <th>Method</th>
+                  <th>Reference</th>
+                  <th className="num">Amount</th>
+                  {canDelete && <th aria-label="Delete" />}
+                </tr>
+              </thead>
+              <tbody>
+                {payments.map((p) => {
+                  const cp = p.customer_payments as unknown as { received_on: string; method: string; reference: string | null } | null;
+                  return (
+                    <tr key={p.id}>
+                      <td>{date(cp?.received_on)}</td>
+                      <td>{label(cp?.method)}</td>
+                      <td>{cp?.reference}</td>
+                      <td className="num">{money(p.amount)}</td>
+                      {canDelete && (
+                        <td className="act">
+                          <DeleteButton iconOnly kind="payment" id={p.payment_id} name={`Payment of ${date(cp?.received_on)}`} />
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </Table>
+          ) : (
+            <Empty>No payments yet.</Empty>
+          )}
+        </div>
+
+        <div className="card">
+          <CardHead title="Credit notes" />
+          {credits?.length ? (
+            <Table>
+              <thead>
+                <tr>
+                  <th>Credit note</th>
+                  <th>Date</th>
+                  <th>Reason</th>
+                  <th className="num">Amount</th>
+                  {canDelete && <th aria-label="Delete" />}
+                </tr>
+              </thead>
+              <tbody>
+                {credits.map((c) => (
+                  <tr key={c.id}>
+                    <td>{c.credit_number}</td>
+                    <td>{date(c.credit_date)}</td>
+                    <td>
+                      {label(c.reason)}
+                      <div className="note">{c.note}</div>
+                    </td>
+                    <td className="num">{money(c.total)}</td>
+                    {canDelete && (
+                      <td className="act">
+                        <DeleteButton iconOnly kind="credit_note" id={c.id} name={`Credit note ${c.credit_number}`} />
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          ) : (
+            <Empty>No credit notes.</Empty>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

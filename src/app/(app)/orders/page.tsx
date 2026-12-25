@@ -1,0 +1,85 @@
+import Link from "next/link";
+import { Flash } from "@/components/flash";
+import { Badge, Empty, PageHead, Table } from "@/components/ui";
+import { createClient } from "@/lib/supabase/server";
+import { date } from "@/lib/format";
+import { customerPoTotal } from "@/lib/po-totals";
+
+export const metadata = { title: "Customer POs" };
+
+type Row = {
+  id: string;
+  po_number: string;
+  po_date: string;
+  customers: { company_name: string } | null;
+  customer_po_lines: Parameters<typeof customerPoTotal>[0];
+  brand_pos: { id: string; our_po_number: string; status: string }[];
+};
+
+export default async function OrdersPage({ searchParams }: PageProps<"/orders">) {
+  const sp = await searchParams;
+  const q = typeof sp.q === "string" ? sp.q.trim() : "";
+  const supabase = await createClient();
+  let query = supabase
+    .from("customer_pos")
+    .select("id, po_number, po_date, customers(company_name), customer_po_lines(quantity, brand_po_lines(qty_closed)), brand_pos(id, our_po_number, status)")
+    .order("po_date", { ascending: false })
+    .limit(200);
+  if (q) {
+    const { data: ids } = await supabase.rpc("ov_find_orders", { p_query: q });
+    query = query.in("id", (ids as string[] | null) ?? []);
+  }
+  const { data } = await query;
+  const rows = (data ?? []) as unknown as Row[];
+  return (
+    <>
+      <PageHead title="Customer POs" sub={q ? `Orders matching “${q}”.` : "Every order, newest first, with the brand POs made from it."}>
+        {q && (
+          <Link className="btn secondary" href="/orders">
+            Show all orders
+          </Link>
+        )}
+      </PageHead>
+      <Flash searchParams={searchParams} />
+      <div className="card">
+        {rows.length ? (
+          <Table>
+            <thead>
+              <tr>
+                <th>Customer PO</th>
+                <th>Customer</th>
+                <th>Date</th>
+                <th className="num">Frames</th>
+                <th>Brand POs</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    <Link href={`/orders/${r.id}`}>{r.po_number}</Link>
+                  </td>
+                  <td>{r.customers?.company_name}</td>
+                  <td>{date(r.po_date)}</td>
+                  <td className="num">{customerPoTotal(r.customer_po_lines)}</td>
+                  <td>
+                    {r.brand_pos.length === 0 && <span className="badge warn">None yet</span>}
+                    <div className="po-list">
+                      {r.brand_pos.map((b) => (
+                        <div key={b.id}>
+                          <Link href={`/brand-pos/${b.id}`}>{b.our_po_number}</Link> <Badge value={b.status} />
+                        </div>
+                      ))}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        ) : (
+          <Empty>{q ? "No orders match that number." : "No customer POs yet."}</Empty>
+        )}
+      </div>
+    </>
+  );
+}
