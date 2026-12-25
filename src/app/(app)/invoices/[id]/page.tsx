@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DeleteButton } from "@/components/delete-button";
 import { Flash } from "@/components/flash";
 import { Icon } from "@/components/icons";
 import { InvoiceDocument } from "@/components/invoice-document";
 import { Modal } from "@/components/modal";
 import { SubmitButton } from "@/components/submit-button";
 import { Badge, CardHead, Empty, PageHead, todayISO, Table } from "@/components/ui";
+import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { invoiceTitle, loadInvoice } from "@/lib/invoice-data";
 import { date, label } from "@/lib/format";
@@ -23,6 +25,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
   const data = await loadInvoice(id);
   if (!data) notFound();
   const { inv, lines } = data;
+  const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
   const [{ data: profit }, { data: credits }, { data: payments }] = await Promise.all([
     supabase.from("v_profit_lines").select("*").eq("invoice_id", id).order("entry_date"),
@@ -33,7 +36,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
       .order("credit_date"),
     supabase
       .from("customer_payment_allocations")
-      .select("id, amount::text, customer_payments(received_on, method, reference)")
+      .select("id, payment_id, amount::text, customer_payments(received_on, method, reference)")
       .eq("invoice_id", id),
   ]);
 
@@ -47,6 +50,14 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
           status={<Badge value={inv.status} />}
           sub={<Link href={`/orders/${inv.customer_po_id}`}>Customer PO {inv.customer_po_number}</Link>}
         >
+          {canDelete && (
+            <DeleteButton
+              kind="invoice"
+              id={id}
+              name={`Invoice ${inv.invoice_number}`}
+              after={inv.receiving_id ? `/receivings/${inv.receiving_id}` : "/invoices"}
+            />
+          )}
           <Modal secondary trigger="Credit note" title="Issue a credit note">
             <div className="form">
               <p className="note">
@@ -186,6 +197,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
                   <th>Method</th>
                   <th>Reference</th>
                   <th className="num">Amount</th>
+                  {canDelete && <th aria-label="Delete" />}
                 </tr>
               </thead>
               <tbody>
@@ -197,6 +209,11 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
                       <td>{label(cp?.method)}</td>
                       <td>{cp?.reference}</td>
                       <td className="num">{money(p.amount)}</td>
+                      {canDelete && (
+                        <td className="act">
+                          <DeleteButton iconOnly kind="payment" id={p.payment_id} name={`Payment of ${date(cp?.received_on)}`} />
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -217,6 +234,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
                   <th>Date</th>
                   <th>Reason</th>
                   <th className="num">Amount</th>
+                  {canDelete && <th aria-label="Delete" />}
                 </tr>
               </thead>
               <tbody>
@@ -229,6 +247,11 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
                       <div className="note">{c.note}</div>
                     </td>
                     <td className="num">{money(c.total)}</td>
+                    {canDelete && (
+                      <td className="act">
+                        <DeleteButton iconOnly kind="credit_note" id={c.id} name={`Credit note ${c.credit_number}`} />
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

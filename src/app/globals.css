@@ -191,6 +191,10 @@ button.small, .btn.small { padding: 4px 10px; font-size: 13px; }
 .head .actions button.small { padding: 7px 14px; font-size: 14px; }
 button.ghost { background: none; color: var(--muted); padding: 6px; }
 button.ghost:hover { background: var(--bg); color: var(--ink); }
+button.danger, button.danger:hover { color: var(--bad); }
+button.danger-solid { background: var(--bad); }
+button.danger-solid:hover { background: #8f1d17; }
+td.act { width: 1%; text-align: right; padding-block: 4px; }
 button:disabled { opacity: .6; cursor: default; }
 button[data-pending="true"]::before {
   content: ""; width: 13px; height: 13px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite;
@@ -205,6 +209,11 @@ dialog[open] { animation: rise .16s ease-out; }
 dialog .dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 16px 24px; border-bottom: 1px solid var(--line); }
 dialog .dialog-head h2 { font-size: 16px; margin: 0; }
 dialog .dialog-body { padding: 20px 24px 24px; }
+dialog.confirm { width: min(500px, calc(100vw - 32px)); text-align: left; white-space: normal; }
+dialog.confirm p { margin: 0 0 12px; }
+dialog.confirm ul { margin: 0 0 14px; padding-left: 18px; max-height: 40vh; overflow-y: auto; }
+dialog.confirm li { margin: 4px 0; }
+dialog.confirm .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 
 /* ---------- Messages, badges ---------- */
 .flash { display: flex; gap: 10px; align-items: flex-start; padding: 11px 14px; border-radius: var(--radius); margin-bottom: 20px; border: 1px solid; }
