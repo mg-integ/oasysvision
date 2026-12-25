@@ -7,11 +7,10 @@ import { SubmitButton } from "@/components/submit-button";
 import { Badge, CardHead, Empty, PageHead, todayISO, Table } from "@/components/ui";
 import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { date, lineLabel } from "@/lib/format";
+import { date } from "@/lib/format";
 import { money, pct } from "@/lib/money";
-import { saveBrandPoPricing, saveLineStatuses, submitBrandPo, updateStorePoNumber } from "../../flow-actions";
-
-const STATUSES = ["pending", "in_stock", "backordered", "discontinued"] as const;
+import { saveBrandPoPricing, submitBrandPo, updateStorePoNumber } from "../../flow-actions";
+import { LinesForm } from "./lines-form";
 
 export default async function BrandPoPage({ params, searchParams }: PageProps<"/brand-pos/[id]">) {
   const { id } = await params;
@@ -31,7 +30,6 @@ export default async function BrandPoPage({ params, searchParams }: PageProps<"/
   const shippedAll = bpo.status === "shipped" || bpo.status === "closed";
   const toInvoice = (receivings ?? []).filter((r) => !r.invoice_id);
   const invoicedAll = shippedAll && toInvoice.length === 0;
-  const settableLines = (lines ?? []).some((l) => l.qty_back_ordered > 0 && l.line_status !== "discontinued");
   const step = (n: number, done: boolean, title: string) => (
     <h3>
       <span className="mark">{done ? <Icon name="check" /> : n}</span>
@@ -123,72 +121,23 @@ export default async function BrandPoPage({ params, searchParams }: PageProps<"/
 
       <div className="split">
         <div>
-          <form action={saveLineStatuses} className="card">
-            <input type="hidden" name="brand_po_id" value={id} />
-            <CardHead title="Frames">
-              {settableLines && (
-                <>
-                  {/* Save comes first: it is what Enter in a note presses. */}
-                  <SubmitButton>Save statuses</SubmitButton>
-                  <SubmitButton className="secondary" name="set_all" value="in_stock">
-                    Mark all in stock
-                  </SubmitButton>
-                </>
-              )}
-            </CardHead>
-            <Table>
-              <thead>
-                <tr>
-                  <th>Frame</th>
-                  <th className="num">Ordered</th>
-                  <th className="num">Shipped</th>
-                  <th className="num">Open</th>
-                  <th>Status</th>
-                  <th>Note</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lines?.map((l) => {
-                  const settable = l.qty_back_ordered > 0 && l.line_status !== "discontinued";
-                  return (
-                    <tr key={l.id}>
-                      <td>
-                        {l.frame}
-                        {l.upc && <div className="note">{l.upc}</div>}
-                      </td>
-                      <td className="num">{l.qty_ordered}</td>
-                      <td className="num">{l.qty_received}</td>
-                      <td className="num">{l.qty_back_ordered}</td>
-                      <td>
-                        {settable ? (
-                          <>
-                            <input type="hidden" name="line" value={l.id} />
-                            <select name={`status_${l.id}`} defaultValue={l.line_status} aria-label="Status">
-                              {STATUSES.map((s) => (
-                                <option key={s} value={s}>
-                                  {lineLabel(s)}
-                                </option>
-                              ))}
-                            </select>
-                          </>
-                        ) : (
-                          <Badge value={l.shown_status} text={lineLabel(l.shown_status)} />
-                        )}
-                      </td>
-                      <td>
-                        {settable ? <input name={`note_${l.id}`} defaultValue={l.status_note ?? ""} aria-label="Note" /> : l.status_note}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </Table>
-            {settableLines && (
-              <p className="note" style={{ marginTop: 14 }}>
-                Discontinued closes the line for good; the customer isn&apos;t billed for it.
-              </p>
-            )}
-          </form>
+          <LinesForm
+            brandPoId={id}
+            lines={(lines ?? []).map((l) => {
+              const settable = l.qty_back_ordered > 0 && l.line_status !== "discontinued";
+              return {
+                id: l.id,
+                frame: l.frame,
+                upc: l.upc,
+                ordered: l.qty_ordered,
+                shipped: l.qty_received,
+                open: l.qty_back_ordered,
+                status: settable ? l.line_status : l.shown_status,
+                note: l.status_note,
+                settable,
+              };
+            })}
+          />
 
           <div className="card">
             <CardHead title="Shipments" />
