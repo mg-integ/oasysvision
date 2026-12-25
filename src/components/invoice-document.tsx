@@ -39,6 +39,12 @@ export type Company = {
 };
 export type BillTo = { company_name: string; billing_address: string | null; ship_to_address: string | null; ship_to_state: string };
 
+const isNonZero = (amount: string) => /[1-9]/.test(amount);
+
+/** The state on its own line, unless the address already ends with it ("Brooklyn, NY 11219"). */
+const stateLine = (address: string | null, state: string) =>
+  address && new RegExp(`\\b${state}\\b(\\s+\\d{5}(-\\d{4})?)?\\s*$`).test(address) ? null : state;
+
 export function InvoiceDocument({
   inv,
   lines,
@@ -53,13 +59,18 @@ export function InvoiceDocument({
   notes?: string | null;
 }) {
   const sums: [string, string][] = [
+    ["Total frames", String(lines.reduce((n, l) => n + l.quantity, 0))],
     ["Subtotal", money(inv.subtotal)],
     ["Shipping", money(inv.shipping_amount)],
     [`Sales tax ${pct(inv.tax_rate_pct)}`, money(inv.tax_amount)],
-    ["Total", money(inv.total)],
   ];
-  if (inv.credited !== "0") sums.push(["Credits", `-${money(inv.credited)}`]);
-  if (inv.paid !== "0") sums.push(["Paid", `-${money(inv.paid)}`]);
+  const credited = isNonZero(inv.credited);
+  const paid = isNonZero(inv.paid);
+  // The total and the balance are the same number until something is credited or paid.
+  if (credited || paid) sums.push(["Total", money(inv.total)]);
+  if (credited) sums.push(["Credits", `-${money(inv.credited)}`]);
+  if (paid) sums.push(["Paid", `-${money(inv.paid)}`]);
+  const owed = isNonZero(inv.balance);
   return (
     <div className="invoice-doc">
       <div className="doc-top">
@@ -69,8 +80,8 @@ export function InvoiceDocument({
           <div className="note pre">{[company?.address, company?.phone, company?.email, company?.website].filter(Boolean).join("\n")}</div>
         </div>
         <div className="doc-no">
-          <div className="note">Invoice</div>
-          <div className="n">{inv.invoice_number}</div>
+          <div className="n">Invoice</div>
+          <strong>{inv.invoice_number}</strong>
         </div>
       </div>
       <div className="doc-meta">
@@ -82,18 +93,16 @@ export function InvoiceDocument({
         <div>
           <div className="note">Ship to</div>
           <div className="pre">{billTo.ship_to_address}</div>
-          <div>{billTo.ship_to_state}</div>
+          <div>{stateLine(billTo.ship_to_address, billTo.ship_to_state)}</div>
         </div>
         <div>
-          <div className="note">Your PO</div>
+          <div className="note">Your PO number</div>
           <strong>{inv.customer_po_number}</strong>
         </div>
         <div>
-          <div className="note">Dated</div>
-          {date(inv.invoice_date)}
-          <div className="note" style={{ marginTop: 8 }}>
-            Due
-          </div>
+          <div className="note">Invoice date</div>
+          <div>{date(inv.invoice_date)}</div>
+          <div className="note second">Payment due</div>
           <strong>{date(inv.due_date)}</strong>
         </div>
       </div>
@@ -113,7 +122,7 @@ export function InvoiceDocument({
             <tr key={l.id}>
               <td>{l.line_no}</td>
               <td>{l.description}</td>
-              <td>{l.upc}</td>
+              <td className="code">{l.upc}</td>
               <td className="num">{l.quantity}</td>
               <td className="num">{money(l.unit_price)}</td>
               <td className="num">{money(l.line_subtotal)}</td>
@@ -129,12 +138,12 @@ export function InvoiceDocument({
           </div>
         ))}
         <div className="due">
-          <dt>Balance due</dt>
+          <dt>{owed ? (credited || paid ? "Balance due" : "Total due") : "Paid in full"}</dt>
           <dd>{money(inv.balance)}</dd>
         </div>
       </dl>
-      {notes && <p style={{ marginTop: 20 }}>{notes}</p>}
-      {company?.payment_instructions && (
+      {notes && <p className="doc-notes pre">{notes}</p>}
+      {owed && company?.payment_instructions && (
         <div className="doc-foot">
           <div className="note">Payment instructions</div>
           <div className="pre">{company.payment_instructions}</div>

@@ -1,11 +1,15 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { InvoiceDocument } from "@/components/invoice-document";
 import { requireInternal } from "@/lib/auth";
-import { loadInvoice } from "@/lib/invoice-data";
+import { invoiceTitle, loadInvoice } from "@/lib/invoice-data";
 import { PrintButton } from "./print-button";
 
-export const metadata = { title: "Invoice" };
+export async function generateMetadata({ params }: PageProps<"/print/invoices/[id]">): Promise<Metadata> {
+  const { id } = await params;
+  return { title: { absolute: await invoiceTitle(id) } };
+}
 
 // The customer's copy, for printing or saving as PDF. No cost or profit.
 export default function PrintInvoice(props: PageProps<"/print/invoices/[id]">) {
@@ -24,7 +28,7 @@ async function PrintInvoiceBody({ params }: PageProps<"/print/invoices/[id]">) {
   return (
     <div className="sheet">
       <div>
-        <div className="noprint" style={{ marginBottom: 32 }}>
+        <div className="noprint sheet-bar">
           <PrintButton />
         </div>
         <InvoiceDocument inv={data.inv} lines={data.lines} company={data.company} billTo={data.billTo} notes={data.notes} />

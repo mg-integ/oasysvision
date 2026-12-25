@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Flash } from "@/components/flash";
@@ -7,10 +8,15 @@ import { Modal } from "@/components/modal";
 import { SubmitButton } from "@/components/submit-button";
 import { Badge, CardHead, Empty, PageHead, todayISO, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
-import { loadInvoice } from "@/lib/invoice-data";
+import { invoiceTitle, loadInvoice } from "@/lib/invoice-data";
 import { date, label } from "@/lib/format";
 import { money } from "@/lib/money";
 import { createCreditNote } from "../../order-actions";
+
+export async function generateMetadata({ params }: PageProps<"/invoices/[id]">): Promise<Metadata> {
+  const { id } = await params;
+  return { title: { absolute: await invoiceTitle(id) } };
+}
 
 export default async function InvoicePage({ params, searchParams }: PageProps<"/invoices/[id]">) {
   const { id } = await params;
@@ -31,92 +37,95 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
       .eq("invoice_id", id),
   ]);
 
+  // Printing this page gives the customer's copy: everything internal is marked noprint.
   return (
     <>
-      <PageHead
-        back={{ href: "/invoices", label: "Invoices" }}
-        title={`Invoice ${inv.invoice_number}`}
-        status={<Badge value={inv.status} />}
-        sub={<Link href={`/orders/${inv.customer_po_id}`}>Customer PO {inv.customer_po_number}</Link>}
-      >
-        <Modal secondary trigger="Credit note" title="Issue a credit note">
-          <div className="form">
-            <p className="note">
-              Return, defect or unsold: the frames go back to the store, and the store&apos;s cost and payout are reversed. Price
-              correction: enter the amount off (before tax); a store paid a percent of profit shares in it.
-            </p>
-            <form action={createCreditNote} className="form">
-              <input type="hidden" name="invoice_id" value={id} />
-              <div className="row">
-                <label>
-                  Reason
-                  <select name="reason">
-                    <option value="return">Return</option>
-                    <option value="defect">Defect</option>
-                    <option value="unsold">Unsold</option>
-                    <option value="price_correction">Price correction</option>
-                    <option value="other">Other</option>
-                  </select>
-                </label>
-                <label>
-                  Date
-                  <input type="date" name="credit_date" defaultValue={todayISO()} required />
-                </label>
-                <label>
-                  Shipping credited $
-                  <input name="shipping_amount" className="amt" inputMode="decimal" />
-                </label>
-              </div>
-              <Table>
-                <thead>
-                  <tr>
-                    <th>Line</th>
-                    <th>Frames back</th>
-                    <th>Or amount off $</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lines.map((l) => (
-                    <tr key={l.id}>
-                      <td>
-                        <input type="hidden" name="line" value={l.id} />
-                        {l.description}
-                        <div className="note">
-                          {l.qty_returnable} returnable · {money(l.creditable_amount)} creditable
-                        </div>
-                      </td>
-                      <td>
-                        <input className="qty" type="number" min={0} max={l.qty_returnable} name={`qty_${l.id}`} defaultValue={0} />
-                      </td>
-                      <td>
-                        <input className="amt" name={`amount_${l.id}`} inputMode="decimal" />
-                      </td>
+      <div className="noprint">
+        <PageHead
+          back={{ href: "/invoices", label: "Invoices" }}
+          title={`Invoice ${inv.invoice_number}`}
+          status={<Badge value={inv.status} />}
+          sub={<Link href={`/orders/${inv.customer_po_id}`}>Customer PO {inv.customer_po_number}</Link>}
+        >
+          <Modal secondary trigger="Credit note" title="Issue a credit note">
+            <div className="form">
+              <p className="note">
+                Return, defect or unsold: the frames go back to the store, and the store&apos;s cost and payout are reversed. Price
+                correction: enter the amount off (before tax); a store paid a percent of profit shares in it.
+              </p>
+              <form action={createCreditNote} className="form">
+                <input type="hidden" name="invoice_id" value={id} />
+                <div className="row">
+                  <label>
+                    Reason
+                    <select name="reason">
+                      <option value="return">Return</option>
+                      <option value="defect">Defect</option>
+                      <option value="unsold">Unsold</option>
+                      <option value="price_correction">Price correction</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </label>
+                  <label>
+                    Date
+                    <input type="date" name="credit_date" defaultValue={todayISO()} required />
+                  </label>
+                  <label>
+                    Shipping credited $
+                    <input name="shipping_amount" className="amt" inputMode="decimal" />
+                  </label>
+                </div>
+                <Table>
+                  <thead>
+                    <tr>
+                      <th>Line</th>
+                      <th>Frames back</th>
+                      <th>Or amount off $</th>
                     </tr>
-                  ))}
-                </tbody>
-              </Table>
-              <label>
-                Note (required)
-                <input name="note" required />
-              </label>
-              <div>
-                <SubmitButton>Issue credit note</SubmitButton>
-              </div>
-            </form>
-          </div>
-        </Modal>
-        <a className="btn" href={`/print/invoices/${id}`} target="_blank">
-          <Icon name="download" />
-          Customer copy (PDF)
-        </a>
-      </PageHead>
-      <Flash searchParams={searchParams} />
+                  </thead>
+                  <tbody>
+                    {lines.map((l) => (
+                      <tr key={l.id}>
+                        <td>
+                          <input type="hidden" name="line" value={l.id} />
+                          {l.description}
+                          <div className="note">
+                            {l.qty_returnable} returnable · {money(l.creditable_amount)} creditable
+                          </div>
+                        </td>
+                        <td>
+                          <input className="qty" type="number" min={0} max={l.qty_returnable} name={`qty_${l.id}`} defaultValue={0} />
+                        </td>
+                        <td>
+                          <input className="amt" name={`amount_${l.id}`} inputMode="decimal" />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+                <label>
+                  Note (required)
+                  <input name="note" required />
+                </label>
+                <div>
+                  <SubmitButton>Issue credit note</SubmitButton>
+                </div>
+              </form>
+            </div>
+          </Modal>
+          <a className="btn" href={`/print/invoices/${id}`} target="_blank">
+            <Icon name="download" />
+            Print or save as PDF
+          </a>
+        </PageHead>
+        <Flash searchParams={searchParams} />
+      </div>
 
       <div className="card">
         <InvoiceDocument inv={inv} lines={lines} company={data.company} billTo={data.billTo} notes={data.notes} />
       </div>
 
-      <div className="card">
+      <div className="card noprint">
         <CardHead title="Cost and profit" note="Internal. Never on the customer's copy." />
         <Table>
           <thead>
@@ -164,7 +173,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
         </Table>
       </div>
 
-      <div className="grid2">
+      <div className="grid2 noprint">
         <div className="card">
           <CardHead title="Payments">
             {inv.status !== "paid" && <Link href={`/payments?customer=${inv.customer_id}`}>Record a payment</Link>}
