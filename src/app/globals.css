@@ -135,6 +135,18 @@ td .note { margin-top: 1px; }
 td select, td input { padding-block: 5px; min-height: 32px; }
 tr.total td { font-weight: 600; color: var(--ink); }
 tr.muted td { color: var(--muted); }
+th.tick, td.tick { width: 1px; padding-right: 0; }
+tr.picked td, tr.picked:hover td { background: var(--blue-soft); }
+tr.group td, tr.group th { background: var(--bg); }
+tr.group th { color: var(--ink); font-weight: 600; }
+tr.group th:not(:first-child) { padding-left: 12px; }
+tr.group .note { font-weight: 400; margin-left: 6px; }
+/* Stays in view at the bottom of the screen while a long list is being ticked. */
+.bulk {
+  position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #fff; border-top: 1px solid var(--line-strong);
+  margin: 16px calc(var(--pad) * -1) calc(var(--pad) * -1); padding: 12px var(--pad); border-radius: 0 0 var(--radius) var(--radius);
+}
+.bulk > span { color: var(--ink); font-weight: 500; margin-right: 4px; }
 .empty { color: var(--muted); padding: 28px 0; text-align: center; }
 .po-list { display: grid; gap: 6px; }
 .po-list > div { display: flex; gap: 10px; align-items: center; white-space: nowrap; }
@@ -174,6 +186,7 @@ input[type="date"] { height: 36px; }
 input.qty { width: 76px; }
 input.amt { width: 100%; }
 td input.amt { width: 120px; text-align: right; }
+td input.line-note { width: 100%; min-width: 120px; }
 textarea { min-height: 72px; resize: vertical; }
 label.check { display: flex; align-items: flex-start; gap: 9px; font-weight: 400; }
 label.check input { margin-top: 2px; }
