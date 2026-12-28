@@ -17,7 +17,7 @@ export default async function BackOrdersPage({ searchParams }: PageProps<"/back-
   const total = (data ?? []).reduce((s, r) => s + r.qty_open, 0);
   return (
     <>
-      <PageHead title="Back orders" sub={`${total} frames still open, by brand, store account and customer PO.`} />
+      <PageHead title="Back orders" sub={`${total} frames marked backordered, by brand, store account and customer PO.`} />
       <Flash searchParams={searchParams} />
       <div className="card">
         {data?.length ? (

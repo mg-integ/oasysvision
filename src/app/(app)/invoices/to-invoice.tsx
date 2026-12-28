@@ -13,7 +13,7 @@ type Row = {
   id: string;
   received_on: string;
   shipped_on: string | null;
-  brand_invoice_number: string;
+  brand_invoice_number: string | null;
   brand_po_id: string;
   our_po_number: string;
   brand: string;
@@ -37,7 +37,7 @@ export async function ToInvoice() {
       {rows.length ? (
         <Bulk
           noun={["shipment", "shipments"]}
-          items={rows.map((r) => ({ id: r.id, name: `Shipment of ${date(r.received_on)}, brand invoice ${r.brand_invoice_number}` }))}
+          items={rows.map((r) => ({ id: r.id, name: `Shipment of ${date(r.received_on)}${r.brand_invoice_number ? `, brand invoice ${r.brand_invoice_number}` : ""}` }))}
         >
           <BulkBar>
             <BulkAction
@@ -84,7 +84,7 @@ export async function ToInvoice() {
                   </td>
                   <td className="date">
                     <Link href={`/receivings/${r.id}`}>{date(r.received_on)}</Link>
-                    <div className="note">Brand inv. {r.brand_invoice_number}</div>
+                    <div className="note">{r.brand_invoice_number ? `Brand inv. ${r.brand_invoice_number}` : "No brand invoice number"}</div>
                   </td>
                   <td className="num">{r.quantity}</td>
                   <td className="num">{money(r.amount)}</td>

@@ -143,27 +143,36 @@ export async function submitBrandPo(form: FormData) {
   const { error } = await supabase.rpc("ov_submit_brand_po", { p_brand_po_id: id, p_submitted_on: on });
   // The date decides which period's cap applies, so the page shows the cap for the date that was refused.
   if (error) back(`/brand-pos/${id}${on ? `?on=${on}` : ""}`, dbMessage(error));
-  done(`/brand-pos/${id}`, "Marked submitted. When the brand confirms, mark each line's status.");
+  done(`/brand-pos/${id}`, "Marked submitted. When the brand answers, mark it confirmed.");
 }
 
-/** Saves every line's status. "Mark all" and the buttons for the ticked lines override what the lines show. */
+/** Saves every line's status. "Mark all" and the buttons for the ticked lines override what the lines show.
+ *  "Mark confirmed" saves them too, then the lines still not confirmed become In stock. */
 export async function saveLineStatuses(form: FormData) {
   await requireInternal();
   const supabase = await createClient();
   const id = str(form, "brand_po_id")!;
   const all = str(form, "set_all");
   const bulk = str(form, "set_selected");
-  const selected = new Set(bulk ? form.getAll("selected").map(String) : []);
-  const lines = form
-    .getAll("line")
-    .map(String)
-    .map((lineId) => ({
-      brand_po_line_id: lineId,
-      status: all ?? (selected.has(lineId) ? bulk : str(form, `status_${lineId}`)) ?? "pending",
-      note: str(form, `note_${lineId}`),
-    }));
+  const settable = form.getAll("line").map(String);
+  const ticked = new Set(bulk ? form.getAll("selected").map(String) : []);
+  // Shipped lines can be ticked too (to move them back), but their status isn't set by hand.
+  const selected = new Set(settable.filter((lineId) => ticked.has(lineId)));
+  const lines = settable.map((lineId) => ({
+    brand_po_line_id: lineId,
+    status: all ?? (selected.has(lineId) ? bulk : str(form, `status_${lineId}`)) ?? "pending",
+    note: str(form, `note_${lineId}`),
+  }));
   const { error } = await supabase.rpc("ov_set_line_statuses", { p_brand_po_id: id, p_lines: lines });
   if (error) back(`/brand-pos/${id}`, dbMessage(error));
+  if (str(form, "confirm")) {
+    const { error: confirmError } = await supabase.rpc("ov_confirm_brand_po", {
+      p_brand_po_id: id,
+      p_confirmed_on: str(form, "confirmed_on"),
+    });
+    if (confirmError) back(`/brand-pos/${id}`, dbMessage(confirmError));
+    done(`/brand-pos/${id}`, "Marked confirmed. Items not marked backordered or discontinued are now in stock.");
+  }
   done(
     `/brand-pos/${id}`,
     selected.size ? `${selected.size} item${selected.size === 1 ? "" : "s"} changed to ${lineLabel(bulk)}.` : "Line statuses saved.",
@@ -270,6 +279,18 @@ export async function receiveAndShip(form: FormData) {
   });
   if (error) back(here, dbMessage(error));
   redirect(`/receivings/${data}?ok=${encodeURIComponent("Received and marked shipped. Now invoice it.")}`);
+}
+
+/** Takes received items back, as if they never arrived, and shows them open on the brand PO. */
+export async function undoReceiving(form: FormData) {
+  await requireInternal();
+  const supabase = await createClient();
+  const here = local(str(form, "here"));
+  const { data, error } = await supabase.rpc("ov_undo_receiving", {
+    p_receiving_line_ids: form.getAll("receiving_line").map(String),
+  });
+  if (error) back(here, dbMessage(error));
+  done(`/brand-pos/${str(form, "brand_po_id")}`, `${data} frame${data === 1 ? "" : "s"} moved back to not received.`);
 }
 
 // ---------------------------------------------------------------------------

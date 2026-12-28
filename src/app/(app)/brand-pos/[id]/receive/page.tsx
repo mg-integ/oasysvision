@@ -121,7 +121,9 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
         <CardHead title="Brand invoice" />
         {docName ? (
           <p>
-            <a href={`/documents/${docId}`}>{docName}</a>
+            <a href={`/files/${docId}`} target="_blank" rel="noreferrer">
+              {docName}
+            </a>
             {invoice && ` · ${items.length} lines read, ${Object.keys(matches).length} matched to this PO`}
           </p>
         ) : (
@@ -146,11 +148,11 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
       ) : (
         <form action={receiveAndShip}>
           <input type="hidden" name="brand_po_id" value={id} />
-          {docId && <input type="hidden" name="document_id" value={docId} />}
+          {docId && docName && <input type="hidden" name="document_id" value={docId} />}
           <div className="card row">
             <label>
-              Brand invoice number
-              <input name="brand_invoice_number" defaultValue={invoice?.invoiceNumber ?? ""} required />
+              Brand invoice number{docName && " (optional)"}
+              <input name="brand_invoice_number" defaultValue={invoice?.invoiceNumber ?? ""} required={!docName} />
             </label>
             <label>
               Received and shipped on
