@@ -3,12 +3,13 @@ import { notFound } from "next/navigation";
 import { DeleteButton } from "@/components/delete-button";
 import { Flash } from "@/components/flash";
 import { SubmitButton } from "@/components/submit-button";
-import { Badge, CardHead, PageHead, todayISO, Table } from "@/components/ui";
+import { Badge, CardHead, PageHead, todayISO } from "@/components/ui";
 import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 import { money } from "@/lib/money";
 import { createInvoice, ship } from "../../order-actions";
+import { ReceivedLines } from "./received-lines";
 
 type Line = {
   id: string;
@@ -28,11 +29,14 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
     supabase
       .from("receiving_lines")
       .select("id, quantity, list_cost::text, net_unit_cost::text, net_amount::text, brand_po_lines(frames(model, color, size, upc))")
-      .eq("receiving_id", id),
-    supabase.from("receivings").select("brand_bill_id").eq("id", id).single(),
+      .eq("receiving_id", id)
+      .order("created_at")
+      .order("id"),
+    supabase.from("receivings").select("brand_bill_id, documents(id, file_name)").eq("id", id).maybeSingle(),
   ]);
   if (!r) notFound();
   const lines = (linesRaw ?? []) as unknown as Line[];
+  const doc = rec?.documents as unknown as { id: string; file_name: string } | null | undefined;
 
   return (
     <>
@@ -44,8 +48,22 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
         }
         sub={
           <>
-            {r.brand} through {r.store} · brand invoice{" "}
-            {rec?.brand_bill_id ? <Link href={`/bills/${rec.brand_bill_id}`}>{r.brand_invoice_number || "bill"}</Link> : r.brand_invoice_number} ·{" "}
+            {r.brand} through {r.store}
+            {rec?.brand_bill_id ? (
+              <>
+                {" "}
+                · brand invoice <Link href={`/bills/${rec.brand_bill_id}`}>{r.brand_invoice_number || "bill"}</Link>
+              </>
+            ) : (
+              r.brand_invoice_number && ` · brand invoice ${r.brand_invoice_number}`
+            )}
+            {doc && (
+              <>
+                {" "}
+                · <Link href={`/files/${doc.id}`}>{doc.file_name}</Link>
+              </>
+            )}{" "}
+            ·{" "}
             <Link href={`/brand-pos/${r.brand_po_id}`}>{r.our_po_number}</Link> for{" "}
             <Link href={`/orders/${r.customer_po_id}`}>
               {r.customer} PO {r.customer_po_number}
@@ -59,32 +77,23 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
       </PageHead>
       <Flash searchParams={searchParams} />
       <div className="card">
-        <Table>
-          <thead>
-            <tr>
-              <th>Frame</th>
-              <th className="num">Shipped</th>
-              <th className="num">Brand price</th>
-              <th className="num">Our cost</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l) => {
-              const f = l.brand_po_lines?.frames;
-              return (
-                <tr key={l.id}>
-                  <td>
-                    {[f?.model, f?.color, f?.size].filter(Boolean).join(" ")}
-                    {f?.upc && <div className="note">{f.upc}</div>}
-                  </td>
-                  <td className="num">{l.quantity}</td>
-                  <td className="num">{l.list_cost ? money(l.list_cost) : ""}</td>
-                  <td className="num">{l.net_amount ? money(l.net_amount) : l.net_unit_cost ? money(l.net_unit_cost) + " each" : ""}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </Table>
+        <ReceivedLines
+          brandPoId={r.brand_po_id}
+          here={`/receivings/${id}`}
+          canUndo={canDelete}
+          lines={lines.map((l) => {
+            const f = l.brand_po_lines?.frames;
+            return {
+              id: l.id,
+              frame: [f?.model, f?.color, f?.size].filter(Boolean).join(" "),
+              upc: f?.upc ?? null,
+              quantity: l.quantity,
+              invoice: r.invoice_id ? { id: r.invoice_id, number: r.invoice_number } : null,
+              price: l.list_cost ? money(l.list_cost) : "",
+              cost: l.net_amount ? money(l.net_amount) : l.net_unit_cost ? money(l.net_unit_cost) + " each" : "",
+            };
+          })}
+        />
         <p className="note" style={{ marginTop: 14 }}>
           Brand invoice shipping {money(r.brand_invoice_shipping)} and tax {money(r.brand_invoice_tax)}: recorded for reference; the store
           absorbs them.

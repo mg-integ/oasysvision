@@ -48,7 +48,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
             {doc && (
               <>
                 {" "}
-                · <a href={`/documents/${doc.id}`}>{doc.file_name}</a>
+                · <Link href={`/files/${doc.id}`}>{doc.file_name}</Link>
               </>
             )}
           </>

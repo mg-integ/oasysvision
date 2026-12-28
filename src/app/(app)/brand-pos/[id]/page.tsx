@@ -16,6 +16,12 @@ import { allowOverCap } from "../../cap-actions";
 import { saveBrandPoPricing, submitBrandPo, updateStorePoNumber } from "../../flow-actions";
 import { LinesForm } from "./lines-form";
 
+type Received = {
+  id: string;
+  documents: { id: string; file_name: string } | null;
+  receiving_lines: { id: string; brand_po_line_id: string; quantity: number }[];
+};
+
 export default async function BrandPoPage({ params, searchParams }: PageProps<"/brand-pos/[id]">) {
   const { id } = await params;
   const { on } = await searchParams;
@@ -23,10 +29,14 @@ export default async function BrandPoPage({ params, searchParams }: PageProps<"/
   const supabase = await createClient();
   // The day this PO would be ordered: today, or the date a submit was just refused for.
   const day = typeof on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(on) ? on : todayISO();
-  const [{ data: bpo }, { data: lines }, { data: receivings }, { data: caps }, { name: periodName }] = await Promise.all([
+  const [{ data: bpo }, { data: lines }, { data: receivings }, { data: receivedRaw }, { data: caps }, { name: periodName }] = await Promise.all([
     supabase.from("v_brand_pos").select("*").eq("id", id).single(),
     supabase.from("v_brand_po_lines").select("*").eq("brand_po_id", id).order("frame"),
     supabase.from("v_receivings").select("*").eq("brand_po_id", id).order("received_on"),
+    supabase
+      .from("receivings")
+      .select("id, documents(id, file_name), receiving_lines(id, brand_po_line_id, quantity)")
+      .eq("brand_po_id", id),
     supabase.rpc("ov_brand_po_caps", { p_ids: [id], p_on: day }),
     capPeriod(supabase, day),
   ]);
@@ -35,12 +45,22 @@ export default async function BrandPoPage({ params, searchParams }: PageProps<"/
   const invoiced = (receivings ?? []).some((r) => r.invoice_id);
   const open = (lines ?? []).some((l) => l.qty_back_ordered > 0);
 
+  const received = new Map(((receivedRaw ?? []) as unknown as Received[]).map((r) => [r.id, r]));
+  // Everything that arrived, per PO line, for moving it back to not received.
+  const arrivals = (receivings ?? []).flatMap((r) =>
+    (received.get(r.id)?.receiving_lines ?? []).map((l) => ({
+      ...l,
+      invoice: r.invoice_id ? { id: r.invoice_id as string, number: r.invoice_number as string } : null,
+    })),
+  );
   const cap = ((caps ?? []) as PoCap[])[0];
   const held = cap?.over_by > 0 && !cap.override_note;
 
   const totals = lineTotals(lines ?? []);
 
   const sent = bpo.submitted_on !== null || bpo.status !== "new";
+  const confirmed = bpo.confirmed_on !== null;
+  const pending = (lines ?? []).filter((l) => l.line_status === "pending" && l.qty_back_ordered > 0).length;
   const shippedAll = bpo.status === "shipped" || bpo.status === "closed";
   const toInvoice = (receivings ?? []).filter((r) => !r.invoice_id);
   const invoicedAll = shippedAll && toInvoice.length === 0;
@@ -116,8 +136,29 @@ export default async function BrandPoPage({ params, searchParams }: PageProps<"/
               </form>
             )}
           </div>
-          <div className={cls(shippedAll, sent && !shippedAll)}>
-            {step(2, shippedAll, "Receive the brand invoice")}
+          <div className={cls(confirmed || shippedAll, sent && !confirmed && !shippedAll)}>
+            {step(2, confirmed || shippedAll, "Brand confirms")}
+            <p className="note">
+              {confirmed
+                ? `Confirmed ${date(bpo.confirmed_on)}.`
+                : shippedAll
+                  ? "Everything has shipped."
+                  : pending
+                    ? "Mark backordered and discontinued items below. The rest become in stock."
+                    : "Every item below already has its status."}
+            </p>
+            {!confirmed && !shippedAll && !held && (
+              // Part of the frames form below, so statuses picked there but not saved yet are saved first.
+              <div className="btns">
+                <input form="po-lines" type="date" name="confirmed_on" defaultValue={todayISO()} aria-label="Confirmed on" />
+                <button form="po-lines" type="submit" name="confirm" value="1" className={sent ? undefined : "secondary"}>
+                  Mark confirmed
+                </button>
+              </div>
+            )}
+          </div>
+          <div className={cls(shippedAll, (confirmed || bpo.status === "partially_shipped") && !shippedAll)}>
+            {step(3, shippedAll, "Receive the brand invoice")}
             <p className="note">
               {bpo.qty_received} of {totals.total} frames shipped
               {open ? `, ${bpo.qty_back_ordered} still open.` : ". Nothing left to receive."}
@@ -127,14 +168,14 @@ export default async function BrandPoPage({ params, searchParams }: PageProps<"/
             </div>
             {open && (
               <div className="btns">
-                <Link className={sent ? "btn" : "btn secondary"} href={`/brand-pos/${id}/receive`}>
+                <Link className={confirmed || bpo.status === "partially_shipped" ? "btn" : "btn secondary"} href={`/brand-pos/${id}/receive`}>
                   Receive items
                 </Link>
               </div>
             )}
           </div>
           <div className={cls(invoicedAll, toInvoice.length > 0)}>
-            {step(3, invoicedAll, "Invoice the customer")}
+            {step(4, invoicedAll, "Invoice the customer")}
             <p className="note">
               {toInvoice.length
                 ? `${toInvoice.length} shipment${toInvoice.length === 1 ? "" : "s"} ready to invoice.`
@@ -157,6 +198,7 @@ export default async function BrandPoPage({ params, searchParams }: PageProps<"/
         <div>
           <LinesForm
             brandPoId={id}
+            canUndo={canDelete}
             total={totalText(totals)}
             lines={(lines ?? []).map((l) => {
               const settable = l.qty_back_ordered > 0 && l.line_status !== "discontinued";
@@ -169,6 +211,9 @@ export default async function BrandPoPage({ params, searchParams }: PageProps<"/
                 open: l.qty_back_ordered,
                 status: settable ? l.line_status : l.shown_status,
                 note: l.status_note,
+                received: arrivals
+                  .filter((a) => a.brand_po_line_id === l.id)
+                  .map((a) => ({ id: a.id, frame: l.frame, quantity: a.quantity, invoice: a.invoice })),
                 settable,
               };
             })}
@@ -187,22 +232,32 @@ export default async function BrandPoPage({ params, searchParams }: PageProps<"/
                   </tr>
                 </thead>
                 <tbody>
-                  {receivings.map((r) => (
-                    <tr key={r.id}>
-                      <td>
-                        <Link href={`/receivings/${r.id}`}>{date(r.received_on)}</Link>
-                      </td>
-                      <td>{r.brand_invoice_number}</td>
-                      <td className="num">{r.quantity}</td>
-                      <td>
-                        {r.invoice_id ? (
-                          <Link href={`/invoices/${r.invoice_id}`}>{r.invoice_number}</Link>
-                        ) : (
-                          <Link href={`/receivings/${r.id}`}>Create invoice</Link>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {receivings.map((r) => {
+                    const doc = received.get(r.id)?.documents;
+                    return (
+                      <tr key={r.id}>
+                        <td>
+                          <Link href={`/receivings/${r.id}`}>{date(r.received_on)}</Link>
+                        </td>
+                        <td>
+                          {r.brand_invoice_number}
+                          {doc && (
+                            <div className={r.brand_invoice_number ? "note" : undefined}>
+                              <Link href={`/files/${doc.id}`}>{doc.file_name}</Link>
+                            </div>
+                          )}
+                        </td>
+                        <td className="num">{r.quantity}</td>
+                        <td>
+                          {r.invoice_id ? (
+                            <Link href={`/invoices/${r.invoice_id}`}>{r.invoice_number}</Link>
+                          ) : (
+                            <Link href={`/receivings/${r.id}`}>Create invoice</Link>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </Table>
             ) : (

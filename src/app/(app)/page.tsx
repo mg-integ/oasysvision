@@ -54,7 +54,7 @@ export default async function Overview() {
     supabase.rpc("ov_aging_summary"),
     supabase.from("v_store_balances").select("due_now, not_yet_due"),
     supabase.from("brand_pos").select("id", { count: "exact", head: true }).eq("status", "new"),
-    supabase.from("brand_pos").select("id", { count: "exact", head: true }).in("status", ["submitted", "partially_shipped"]),
+    supabase.from("brand_pos").select("id", { count: "exact", head: true }).in("status", ["submitted", "confirmed", "partially_shipped"]),
     supabase.from("v_back_orders").select("qty_open"),
     supabase.from("v_receivings").select("id", { count: "exact", head: true }).is("invoice_id", null),
     supabase.from("v_invoices").select("id", { count: "exact", head: true }).neq("aging_bucket", "paid").gt("days_overdue", 0),
@@ -183,7 +183,8 @@ export default async function Overview() {
             Upload the customer&apos;s PO (Excel or CSV) and pick the store. The app makes one brand PO per brand, with our PO number.
           </li>
           <li>
-            Download each brand PO&apos;s file, send it, and mark it submitted. When the brand confirms, mark each line&apos;s status.
+            Download each brand PO&apos;s file, send it, and mark it submitted. Mark what the brand says is
+            backordered or discontinued, then mark the PO confirmed: every other line becomes in stock.
           </li>
           <li>Upload the brand&apos;s invoice, then scan or check off what arrived. Those frames are marked shipped.</li>
           <li>Invoice each shipment: brand price less the customer&apos;s discount, plus our profit. 30-day terms.</li>

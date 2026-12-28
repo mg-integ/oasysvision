@@ -93,6 +93,21 @@ export async function submitBrandPos(form: FormData) {
   finish(form, n ? `${countOf(n, noun)} marked submitted.` : null, failed, noun);
 }
 
+/** Each target is a brand PO's id. */
+export async function confirmBrandPos(form: FormData) {
+  await requireInternal();
+  const supabase = await createClient();
+  const failed: Failure[] = [];
+  const list = targets(form);
+  for (const t of list) {
+    const { error } = await supabase.rpc("ov_confirm_brand_po", { p_brand_po_id: t.value, p_confirmed_on: str(form, "confirmed_on") });
+    if (error) failed.push({ name: t.name, reason: dbMessage(error) });
+  }
+  const noun: Noun = ["brand PO", "brand POs"];
+  const n = list.length - failed.length;
+  finish(form, n ? `${countOf(n, noun)} marked confirmed.` : null, failed, noun);
+}
+
 // ---- Back orders -----------------------------------------------------------
 
 const FRAMES: Noun = ["back order", "back orders"];

@@ -52,6 +52,13 @@ function fromItem(line: ReceiveLine, item: ReceiveItem | undefined, idx: number 
   };
 }
 
+/** A new quantity. The invoice's printed net only fits its own quantity, so it goes when that changes; a net typed
+ *  by hand stays. */
+function withQty(row: Row, qty: number, item: ReceiveItem | null): Row {
+  const printed = (n: number) => (item && n === item.quantity ? (item.netAmount ?? "") : "");
+  return { ...row, qty, net: row.net === printed(row.qty) ? printed(qty) : row.net };
+}
+
 export function ReceiveTable({ lines, items }: { lines: ReceiveLine[]; items: ReceiveItem[] }) {
   const [rows, setRows] = useState<Record<string, Row>>(() =>
     Object.fromEntries(lines.map((l) => [l.id, fromItem(l, l.match === null ? undefined : items[l.match], l.match)])),
@@ -85,7 +92,7 @@ export function ReceiveTable({ lines, items }: { lines: ReceiveLine[]; items: Re
     } else {
       const r = rows[line.id];
       const qty = r.checked ? Math.min(r.qty + 1, line.open) : 1;
-      set(line.id, { checked: true, qty });
+      set(line.id, { ...withQty(r, qty, r.item === null ? null : items[r.item]), checked: true });
       setScanMsg(`${line.frame}: ${qty} of ${line.open}.`);
     }
     setScan("");
@@ -214,7 +221,7 @@ export function ReceiveTable({ lines, items }: { lines: ReceiveLine[]; items: Re
                     min={0}
                     max={l.open}
                     value={r.qty}
-                    onChange={(e) => set(l.id, { qty: Number(e.target.value) })}
+                    onChange={(e) => set(l.id, withQty(r, Number(e.target.value), item))}
                     className="qty"
                   />
                 </td>

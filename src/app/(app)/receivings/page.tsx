@@ -33,7 +33,7 @@ export default async function ReceivingsPage({ searchParams }: PageProps<"/recei
         {data?.length ? (
           <Bulk
             noun={["shipment", "shipments"]}
-            items={data.map((r) => ({ id: r.id, name: `Shipment of ${date(r.received_on)}, brand invoice ${r.brand_invoice_number}` }))}
+            items={data.map((r) => ({ id: r.id, name: `Shipment of ${date(r.received_on)}${r.brand_invoice_number ? `, brand invoice ${r.brand_invoice_number}` : ""}` }))}
           >
             <BulkBar>
               <BulkAction
@@ -94,7 +94,7 @@ export default async function ReceivingsPage({ searchParams }: PageProps<"/recei
                     </td>
                     <td>
                       <Link href={`/receivings/${r.id}`}>{date(r.received_on)}</Link>
-                      <div className="note">Brand inv. {r.brand_invoice_number}</div>
+                      <div className="note">{r.brand_invoice_number ? `Brand inv. ${r.brand_invoice_number}` : "No brand invoice number"}</div>
                     </td>
                     <td>
                       <Link href={`/orders/${r.customer_po_id}`}>{r.customer_po_number}</Link>
