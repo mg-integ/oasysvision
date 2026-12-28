@@ -15,6 +15,7 @@ const GROUPS: { name?: string; items: Item[] }[] = [
       { href: "/orders", text: "Customer POs", icon: "order" },
       { href: "/brand-pos", text: "Brand POs", icon: "brandpo", also: ["/receive"] },
       { href: "/receivings", text: "Shipments", icon: "shipment" },
+      { href: "/triage", text: "Triage", icon: "triage" },
       { href: "/back-orders", text: "Back orders", icon: "backorder" },
       { href: "/caps", text: "Ordering caps", icon: "cap" },
     ],

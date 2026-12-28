@@ -238,12 +238,43 @@ export async function uploadBrandInvoice(form: FormData) {
   redirect(chosen ? `/brand-pos/${chosen}/receive?doc=${docId!}` : `/receive?doc=${docId!}`);
 }
 
+/** Items that arrived but aren't on the PO, as the receive table sends them. */
+function readExtras(form: FormData, here: string) {
+  type Typed = { code?: string; codes?: string[]; description?: string; qty?: number; price?: string; net?: string };
+  let typed: Typed[] = [];
+  try {
+    const parsed = JSON.parse(str(form, "extras") ?? "[]");
+    if (Array.isArray(parsed)) typed = parsed;
+  } catch {
+    back(here, "The items for Triage could not be read. Try again.");
+  }
+  const amount = (v: string | undefined, name: string) => {
+    if (!v?.trim()) return null;
+    const n = parseAmount(v);
+    if (n === null || n.startsWith("-")) back(here, `"${v}" isn't a price (${name}).`);
+    return n;
+  };
+  return typed.map((x) => {
+    const name = x.description?.trim() || x.code || "item for Triage";
+    return {
+      code: x.code ?? "",
+      codes: (x.codes ?? []).map(String).slice(0, 10),
+      description: x.description ?? "",
+      quantity: Math.trunc(Number(x.qty)) || 0,
+      list_cost: amount(x.price, name),
+      net_amount: amount(x.net, name),
+    };
+  });
+}
+
+/** Receives what is on the PO and puts the rest in Triage. Without a PO, everything goes to Triage. */
 export async function receiveAndShip(form: FormData) {
   await requireInternal();
   const supabase = await createClient();
-  const id = str(form, "brand_po_id")!;
+  const id = str(form, "brand_po_id");
   const doc = str(form, "document_id");
-  const here = `/brand-pos/${id}/receive${doc ? `?doc=${doc}` : ""}`;
+  const here = `${id ? `/brand-pos/${id}/receive` : "/receive/no-po"}${doc ? `?doc=${doc}` : ""}`;
+  if (!id && !str(form, "account_id")) back(here, "Choose the store and brand.");
   const lines = [];
   for (const lineId of form.getAll("line").map(String)) {
     const qty = Number.parseInt(str(form, `qty_${lineId}`) ?? "0", 10) || 0;
@@ -267,10 +298,12 @@ export async function receiveAndShip(form: FormData) {
       codes,
     });
   }
-  if (!lines.length) back(here, "Scan or check off at least one item.");
+  const extras = readExtras(form, here);
+  if (!lines.length && !extras.length) back(here, "Scan or check off at least one item.");
   if (!str(form, "invoice_date")) back(here, "Enter the date on the brand invoice.");
-  const { data, error } = await supabase.rpc("ov_receive_with_bill", {
+  const { data, error } = await supabase.rpc("ov_receive_with_triage", {
     p_brand_po_id: id,
+    p_account_id: str(form, "account_id"),
     p_received_on: str(form, "received_on"),
     p_brand_invoice_number: str(form, "brand_invoice_number"),
     p_document_id: doc,
@@ -279,9 +312,13 @@ export async function receiveAndShip(form: FormData) {
     p_notes: str(form, "notes"),
     p_lines: lines,
     p_bill: readBill(form, here),
+    p_extras: extras,
   });
   if (error) back(here, dbMessage(error));
-  redirect(`/receivings/${data}?ok=${encodeURIComponent("Received and marked shipped. Now invoice it.")}`);
+  const made = data as { receiving_id: string | null; triage_number: string | null };
+  if (!made.receiving_id) done("/triage", `Put in Triage as ${made.triage_number}. Label the items and choose who to bill.`);
+  const rest = made.triage_number ? ` What isn't on the PO is in Triage as ${made.triage_number}.` : "";
+  redirect(`/receivings/${made.receiving_id}?ok=${encodeURIComponent(`Received and marked shipped. Now invoice it.${rest}`)}`);
 }
 
 /** Takes received items back, as if they never arrived, and shows them open on the brand PO. */

@@ -147,9 +147,7 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
         </form>
       </div>
 
-      {lines.length === 0 ? (
-        <p className="note">Nothing left to receive on this PO.</p>
-      ) : (
+      {lines.length === 0 && <p className="note">Nothing left to receive on this PO. Anything else that arrived goes to Triage.</p>}
         <form action={receiveAndShip}>
           <input type="hidden" name="brand_po_id" value={id} />
           {docId && docName && <input type="hidden" name="document_id" value={docId} />}
@@ -188,7 +186,6 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
             {pct(bpo.brand_discount_pct)}.
           </p>
         </form>
-      )}
     </>
   );
 }

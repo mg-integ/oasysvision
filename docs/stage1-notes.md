@@ -106,3 +106,18 @@ The owner asked to edit issued invoices. This replaces the older rule that only 
 - The discount we get and the one the customer gets are set in one table on each store's page and each brand's page.
 - A discount changed on a brand PO is also saved as that store's discount for that brand, for the POs made after it.
   POs already made, and invoices, are not repriced. Profit changed on a PO stays on that PO.
+
+## Triage (28 December 2026)
+
+Asked for by the owner: items the brand invoiced that aren't on the PO are scanned in while receiving, land in a
+Triage PO, and are labeled and marked with who to bill there.
+
+Chosen while building:
+
+- One Triage PO per receiving, numbered OV-TR-…. It never changes the PO that was being received.
+- A billed item is priced like the brand's other frames through that store (store discounts, brand profit). It goes on a
+  customer PO numbered after the Triage PO, or on the PO number typed in, and then into To invoice.
+- Triage items are part of the brand's bill from the start, whether or not a customer is ever billed.
+- Billed items count towards the ordering cap once billed, but the cap doesn't stop them: they already arrived.
+- Closing without billing keeps the item and the bill. Deleting (owner and partner) is for scanning mistakes.
+- Billed items can come back to triage until they are invoiced (owner and partner).
