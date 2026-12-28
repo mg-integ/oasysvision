@@ -1,7 +1,7 @@
 // Made-up rows only: real customer and brand files never go in this public repo.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyColumnRules, excelNumberText, parseCsv, readTable } from "../../src/lib/sheets";
+import { applyColumnRules, excelNumberText, parseCsv, readTable, writeTable } from "../../src/lib/sheets";
 import { buildLines, guessColumns, poNumberFromFileName } from "../../src/lib/import";
 import { lineTokens, matchItems, matchLine, parseInvoice, parsePdfLines, type Line } from "../../src/lib/invoice-parse";
 import { codeKey } from "../../src/lib/codes";
@@ -19,6 +19,16 @@ test("reads a CSV, keeps text cells and quotes", async () => {
   assert.equal(t.rows[0].UPC, "0012345678905");
   assert.equal(t.rows[2]["COST PRICE"], "1,020.50");
   assert.deepEqual(parseCsv('a,"b ""c""",d\n'), [["a", 'b "c"', "d"]]);
+});
+
+test("discontinued items are written apart, under the others", async () => {
+  const table = { headers: ["UPC", "QTY"], rows: [{ UPC: "0011", QTY: "2" }] };
+  const gone = { title: "Discontinued: 1 item", rows: [{ UPC: "0022", QTY: "1" }] };
+  const file = await writeTable(table, "csv", "PO", gone);
+  assert.equal(file.toString(), "UPC,QTY\r\n0011,2\r\n\r\nDiscontinued: 1 item\r\nUPC,QTY\r\n0022,1\r\n");
+  const back = await readTable(await writeTable(table, "xlsx", "PO", gone), "po.xlsx");
+  assert.deepEqual(back.rows.map((r) => r.UPC), ["0011", "Discontinued: 1 item", "UPC", "0022"]);
+  assert.equal((await writeTable(table, "csv", "PO", { title: "Discontinued: 0 items", rows: [] })).toString(), "UPC,QTY\r\n0011,2\r\n");
 });
 
 test("Excel float text is cleaned to 15 significant digits", () => {
