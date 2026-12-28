@@ -1,9 +1,12 @@
 import Link from "next/link";
+import { Bulk, BulkAction, BulkBar, BulkDelete, Tick, TickAll } from "@/components/bulk";
 import { Flash } from "@/components/flash";
-import { Badge, CardHead, Empty, PageHead, Stat, Table } from "@/components/ui";
+import { Badge, CardHead, Empty, PageHead, Stat, Table, todayISO } from "@/components/ui";
+import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 import { money } from "@/lib/money";
+import { payInvoices } from "../bulk-actions";
 
 export const metadata = { title: "Invoices" };
 
@@ -19,6 +22,7 @@ const BUCKET_LABEL: Record<string, string> = {
 export default async function InvoicesPage({ searchParams }: PageProps<"/invoices">) {
   const sp = await searchParams;
   const show = typeof sp.show === "string" ? sp.show : "unpaid";
+  const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
   const [{ data }, { data: aging }] = await Promise.all([
     (() => {
@@ -51,43 +55,82 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
       </div>
       <div className="card">
         {data?.length ? (
-          <Table>
-            <thead>
-              <tr>
-                <th>Invoice</th>
-                <th>Customer</th>
-                <th>Customer PO</th>
-                <th>Date</th>
-                <th>Due</th>
-                <th>Status</th>
-                <th className="num">Total</th>
-                <th className="num">Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.map((i) => (
-                <tr key={i.id}>
-                  <td>
-                    <Link href={`/invoices/${i.id}`}>{i.invoice_number}</Link>
-                  </td>
-                  <td>{i.customer}</td>
-                  <td>
-                    <Link href={`/orders/${i.customer_po_id}`}>{i.customer_po_number}</Link>
-                  </td>
-                  <td className="date">{date(i.invoice_date)}</td>
-                  <td className="date">
-                    {date(i.due_date)}{" "}
-                    {i.days_overdue > 0 && i.aging_bucket !== "paid" && <Badge value="bad" text={`${i.days_overdue} days late`} />}
-                  </td>
-                  <td>
-                    <Badge value={i.status} />
-                  </td>
-                  <td className="num">{money(i.total)}</td>
-                  <td className="num">{money(i.balance)}</td>
+          <Bulk noun={["invoice", "invoices"]} items={data.map((i) => ({ id: i.id, name: `Invoice ${i.invoice_number}` }))}>
+            <BulkBar>
+              <BulkAction
+                label="Mark paid"
+                action={payInvoices}
+                targets={Object.fromEntries(data.filter((i) => i.aging_bucket !== "paid").map((i) => [i.id, [`${i.id}:${i.balance}`]]))}
+                skipped="already paid"
+              >
+                <p>Records a payment for the full balance of each invoice. Invoices of the same customer go on one payment.</p>
+                <div className="row">
+                  <label>
+                    Received
+                    <input type="date" name="received_on" defaultValue={todayISO()} required />
+                  </label>
+                  <label>
+                    Method
+                    <select name="method">
+                      <option value="ach">ACH</option>
+                      <option value="card">Card</option>
+                      <option value="check">Check</option>
+                      <option value="wire">Wire</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </label>
+                  <label>
+                    Reference
+                    <input name="reference" />
+                  </label>
+                </div>
+              </BulkAction>
+              {canDelete && <BulkDelete kind="invoice" />}
+            </BulkBar>
+            <Table>
+              <thead>
+                <tr>
+                  <th className="tick">
+                    <TickAll />
+                  </th>
+                  <th>Invoice</th>
+                  <th>Customer</th>
+                  <th>Customer PO</th>
+                  <th>Date</th>
+                  <th>Due</th>
+                  <th>Status</th>
+                  <th className="num">Total</th>
+                  <th className="num">Balance</th>
                 </tr>
-              ))}
-            </tbody>
-          </Table>
+              </thead>
+              <tbody>
+                {data.map((i) => (
+                  <tr key={i.id}>
+                    <td className="tick">
+                      <Tick id={i.id} />
+                    </td>
+                    <td>
+                      <Link href={`/invoices/${i.id}`}>{i.invoice_number}</Link>
+                    </td>
+                    <td>{i.customer}</td>
+                    <td>
+                      <Link href={`/orders/${i.customer_po_id}`}>{i.customer_po_number}</Link>
+                    </td>
+                    <td className="date">{date(i.invoice_date)}</td>
+                    <td className="date">
+                      {date(i.due_date)}{" "}
+                      {i.days_overdue > 0 && i.aging_bucket !== "paid" && <Badge value="bad" text={`${i.days_overdue} days late`} />}
+                    </td>
+                    <td>
+                      <Badge value={i.status} />
+                    </td>
+                    <td className="num">{money(i.total)}</td>
+                    <td className="num">{money(i.balance)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </Bulk>
         ) : (
           <Empty>No invoices{show === "unpaid" ? " unpaid" : ""}.</Empty>
         )}

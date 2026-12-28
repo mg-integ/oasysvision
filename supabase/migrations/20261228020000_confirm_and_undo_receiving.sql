@@ -35,18 +35,19 @@ begin
   update public.brand_pos set status = v_status where id = p_brand_po_id and status is distinct from v_status;
 end $$;
 
--- A PO confirmed without being marked submitted was sent, so it is marked submitted too.
+-- A PO confirmed without being marked submitted was sent, so it is submitted too, under the same ordering cap.
 create or replace function public.ov_confirm_brand_po(p_brand_po_id uuid, p_confirmed_on date)
 returns void language plpgsql security definer set search_path = public as $$
 declare v public.brand_pos;
 begin
   perform public.ov_require_internal();
+  if exists (select 1 from public.brand_pos where id = p_brand_po_id and submitted_on is null) then
+    perform public.ov_submit_brand_po(p_brand_po_id, p_confirmed_on);
+  end if;
   select * into v from public.brand_pos where id = p_brand_po_id for update;
   if not found then raise exception 'Brand PO not found'; end if;
   if v.confirmed_on is not null then raise exception 'That brand PO is already confirmed'; end if;
-  update public.brand_pos
-     set confirmed_on = coalesce(p_confirmed_on, current_date),
-         submitted_on = coalesce(submitted_on, p_confirmed_on, current_date)
+  update public.brand_pos set confirmed_on = coalesce(p_confirmed_on, current_date)
    where id = p_brand_po_id;
   update public.brand_po_lines set line_status = 'in_stock'
    where brand_po_id = p_brand_po_id and line_status = 'pending' and qty_received + qty_closed < qty_ordered;

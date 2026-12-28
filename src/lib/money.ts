@@ -35,10 +35,28 @@ export function roundDecimalString(value: string, decimals: number): string {
   return (sign && !isZero ? "-" : "") + s;
 }
 
+/** A typed discount: a plain decimal from 0 up to, not including, 100. */
+export function parseDiscount(input: FormDataEntryValue | null): string | null {
+  const s = parseAmount(typeof input === "string" ? input.replace("%", "") : input);
+  return s !== null && Number(s) >= 0 && Number(s) < 100 ? s : null;
+}
+
 /** Validates a typed amount ("1,234.50" -> "1234.50"); returns null if it is not a plain decimal. */
 export function parseAmount(input: FormDataEntryValue | null): string | null {
   if (input === null) return null;
   const s = String(input).replace(/[$,\s]/g, "");
   if (s === "") return null;
   return /^-?\d+(\.\d+)?$/.test(s) ? s : null;
+}
+
+/** Adds decimal strings exactly, in cents, without floating point. */
+export function sumMoney(xs: string[]): string {
+  const cents = xs.reduce((acc, x) => {
+    const [w, f = ""] = x.replace("-", "").split(".");
+    const c = BigInt(w || "0") * BigInt(100) + BigInt((f + "00").slice(0, 2));
+    return acc + (x.startsWith("-") ? -c : c);
+  }, BigInt(0));
+  const neg = cents < BigInt(0);
+  const abs = neg ? -cents : cents;
+  return `${neg ? "-" : ""}${abs / BigInt(100)}.${(abs % BigInt(100)).toString().padStart(2, "0")}`;
 }

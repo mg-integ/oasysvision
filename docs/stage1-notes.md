@@ -75,3 +75,9 @@ Chosen while building:
 - Items already on a customer invoice can't be moved back until that invoice is deleted.
 - Moving items back is for the owner and partner, like deleting. When the last item of a shipment goes back, the
   shipment and its uploaded brand invoice go too.
+
+## Discounts per store and brand (28 December 2026)
+
+- The discount we get and the one the customer gets are set in one table on each store's page and each brand's page.
+- A discount changed on a brand PO is also saved as that store's discount for that brand, for the POs made after it.
+  POs already made, and invoices, are not repriced. Profit changed on a PO stays on that PO.

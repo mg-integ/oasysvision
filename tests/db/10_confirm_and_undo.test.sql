@@ -35,6 +35,12 @@ begin
   perform public.ov_confirm_brand_po(b2, '2026-12-24');
   perform test.eq('confirming a PO not marked submitted marks it submitted too',
     (select submitted_on from public.brand_pos where id = b2), '2026-12-24'::date);
+
+  cpo := test.flow_import(fx, 'C-1b');
+  b := test.bpo(cpo, fx->>'brand');
+  update public.store_brand_accounts set order_cap = 1 where id = (fx->>'acct')::uuid;
+  perform test.raises('a PO over the ordering cap can''t be confirmed around it',
+    format('select public.ov_confirm_brand_po(%L, null)', b), 'Over the cap');
 end $$;
 rollback;
 

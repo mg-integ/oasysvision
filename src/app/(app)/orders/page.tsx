@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { Fragment } from "react";
+import { Bulk, BulkAction, BulkBar, BulkDelete, Tick, TickAll } from "@/components/bulk";
 import { Flash } from "@/components/flash";
-import { Badge, Empty, PageHead, Table } from "@/components/ui";
+import { Badge, Empty, PageHead, Table, todayISO } from "@/components/ui";
+import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { date, label } from "@/lib/format";
 import { customerPoStage, groupByStage } from "@/lib/po-status";
 import { customerPoTotal } from "@/lib/po-totals";
+import { confirmBrandPos, submitBrandPos } from "../bulk-actions";
 
 export const metadata = { title: "Customer POs" };
 
@@ -21,6 +24,7 @@ type Row = {
 export default async function OrdersPage({ searchParams }: PageProps<"/orders">) {
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
+  const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
   let query = supabase
     .from("customer_pos")
@@ -46,48 +50,90 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
       <Flash searchParams={searchParams} />
       <div className="card">
         {rows.length ? (
-          <Table>
-            <thead>
-              <tr>
-                <th>Customer PO</th>
-                <th>Customer</th>
-                <th>Date</th>
-                <th className="num">Frames</th>
-                <th>Brand POs</th>
-              </tr>
-            </thead>
-            <tbody>
-              {groups.map((g) => (
-                <Fragment key={g.stage}>
-                  <tr className="group">
-                    <th scope="rowgroup" colSpan={5}>
-                      {label(g.stage)} <span className="note">{g.rows.length}</span>
-                    </th>
-                  </tr>
-                  {g.rows.map((r) => (
-                    <tr key={r.id}>
-                      <td>
-                        <Link href={`/orders/${r.id}`}>{r.po_number}</Link>
+          <Bulk noun={["customer PO", "customer POs"]} items={rows.map((r) => ({ id: r.id, name: `Customer PO ${r.po_number}` }))}>
+            <BulkBar>
+              <BulkAction
+                label="Mark brand POs submitted"
+                action={submitBrandPos}
+                targets={Object.fromEntries(rows.map((r) => [r.id, r.brand_pos.filter((b) => b.status === "new").map((b) => b.id)]))}
+                skipped="without a new brand PO to submit"
+                submit="Mark submitted"
+              >
+                <p>Every new brand PO on these orders is marked as sent to its brand.</p>
+                <label>
+                  Sent on
+                  <input type="date" name="submitted_on" defaultValue={todayISO()} required />
+                </label>
+              </BulkAction>
+              <BulkAction
+                label="Mark brand POs confirmed"
+                action={confirmBrandPos}
+                targets={Object.fromEntries(
+                  rows.map((r) => [r.id, r.brand_pos.filter((b) => b.status === "new" || b.status === "submitted").map((b) => b.id)]),
+                )}
+                skipped="without a brand PO to confirm"
+                submit="Mark confirmed"
+              >
+                <p>Every brand PO on these orders is confirmed. Items become in stock, except those marked backordered or discontinued.</p>
+                <label>
+                  Confirmed on
+                  <input type="date" name="confirmed_on" defaultValue={todayISO()} required />
+                </label>
+              </BulkAction>
+              {canDelete && <BulkDelete kind="customer_po" />}
+            </BulkBar>
+            <Table>
+              <thead>
+                <tr>
+                  <th className="tick">
+                    <TickAll />
+                  </th>
+                  <th>Customer PO</th>
+                  <th>Customer</th>
+                  <th>Date</th>
+                  <th className="num">Frames</th>
+                  <th>Brand POs</th>
+                </tr>
+              </thead>
+              <tbody>
+                {groups.map((g) => (
+                  <Fragment key={g.stage}>
+                    <tr className="group">
+                      <td className="tick">
+                        <TickAll ids={g.rows.map((r) => r.id)} label={`Select all ${label(g.stage)}`} />
                       </td>
-                      <td>{r.customers?.company_name}</td>
-                      <td>{date(r.po_date)}</td>
-                      <td className="num">{customerPoTotal(r.customer_po_lines)}</td>
-                      <td>
-                        {r.brand_pos.length === 0 && <span className="badge warn">None yet</span>}
-                        <div className="po-list">
-                          {r.brand_pos.map((b) => (
-                            <div key={b.id}>
-                              <Link href={`/brand-pos/${b.id}`}>{b.our_po_number}</Link> <Badge value={b.status} />
-                            </div>
-                          ))}
-                        </div>
-                      </td>
+                      <th scope="rowgroup" colSpan={5}>
+                        {label(g.stage)} <span className="note">{g.rows.length}</span>
+                      </th>
                     </tr>
-                  ))}
-                </Fragment>
-              ))}
-            </tbody>
-          </Table>
+                    {g.rows.map((r) => (
+                      <tr key={r.id}>
+                        <td className="tick">
+                          <Tick id={r.id} />
+                        </td>
+                        <td>
+                          <Link href={`/orders/${r.id}`}>{r.po_number}</Link>
+                        </td>
+                        <td>{r.customers?.company_name}</td>
+                        <td>{date(r.po_date)}</td>
+                        <td className="num">{customerPoTotal(r.customer_po_lines)}</td>
+                        <td>
+                          {r.brand_pos.length === 0 && <span className="badge warn">None yet</span>}
+                          <div className="po-list">
+                            {r.brand_pos.map((b) => (
+                              <div key={b.id}>
+                                <Link href={`/brand-pos/${b.id}`}>{b.our_po_number}</Link> <Badge value={b.status} />
+                              </div>
+                            ))}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </Fragment>
+                ))}
+              </tbody>
+            </Table>
+          </Bulk>
         ) : (
           <Empty>{q ? "No orders match that number." : "No customer POs yet."}</Empty>
         )}
