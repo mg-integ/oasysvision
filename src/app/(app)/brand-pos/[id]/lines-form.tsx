@@ -94,6 +94,15 @@ export function LinesForm({
     });
   }
 
+  /** A status picked on a ticked line goes to every ticked line. Nothing is saved until Save statuses. */
+  function spreadStatus(id: string, status: string) {
+    if (!selected.has(id)) return;
+    for (const l of picked) {
+      const box = form.current?.elements.namedItem(`status_${l.id}`);
+      if (box instanceof HTMLSelectElement) box.value = status;
+    }
+  }
+
   /** Discontinued can't be undone, so ask before a save that would close lines. */
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     if (confirmed.current) {
@@ -156,7 +165,13 @@ export function LinesForm({
           <>
             <input type="hidden" name="line" value={l.id} />
             {/* The key starts the box over when the saved status changes, e.g. once the PO is confirmed. */}
-            <select key={l.status} name={`status_${l.id}`} defaultValue={l.status} aria-label={`Status of ${l.frame}`}>
+            <select
+              key={l.status}
+              name={`status_${l.id}`}
+              defaultValue={l.status}
+              onChange={(e) => spreadStatus(l.id, e.target.value)}
+              aria-label={`Status of ${l.frame}`}
+            >
               {STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {lineLabel(s)}
