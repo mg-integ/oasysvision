@@ -35,6 +35,12 @@ export function roundDecimalString(value: string, decimals: number): string {
   return (sign && !isZero ? "-" : "") + s;
 }
 
+/** A typed discount: a plain decimal from 0 up to, not including, 100. */
+export function parseDiscount(input: FormDataEntryValue | null): string | null {
+  const s = parseAmount(typeof input === "string" ? input.replace("%", "") : input);
+  return s !== null && Number(s) >= 0 && Number(s) < 100 ? s : null;
+}
+
 /** Validates a typed amount ("1,234.50" -> "1234.50"); returns null if it is not a plain decimal. */
 export function parseAmount(input: FormDataEntryValue | null): string | null {
   if (input === null) return null;
