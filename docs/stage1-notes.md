@@ -72,3 +72,9 @@ one for customer invoices.
   invoice date. Early-payment discounts (2% 10) are not used.
 - Invoices without readable terms use the brand's usual terms (set on the brand's page), for a person to confirm.
 - A bill marked paid has to be marked unpaid before its shipment can be deleted.
+
+## Discounts per store and brand (28 December 2026)
+
+- The discount we get and the one the customer gets are set in one table on each store's page and each brand's page.
+- A discount changed on a brand PO is also saved as that store's discount for that brand, for the POs made after it.
+  POs already made, and invoices, are not repriced. Profit changed on a PO stays on that PO.
