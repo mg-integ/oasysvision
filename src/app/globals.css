@@ -233,7 +233,7 @@ button[data-pending="true"]::before {
 @keyframes spin { to { rotate: 1turn; } }
 
 /* ---------- Dialog ---------- */
-dialog { border: 0; border-radius: 14px; padding: 0; width: min(640px, calc(100vw - 32px)); color: inherit; box-shadow: 0 24px 64px rgb(16 22 43 / .28); }
+dialog { text-align: left; border: 0; border-radius: 14px; padding: 0; width: min(640px, calc(100vw - 32px)); color: inherit; box-shadow: 0 24px 64px rgb(16 22 43 / .28); }
 dialog::backdrop { background: rgb(16 22 43 / .45); }
 dialog[open] { animation: rise .16s ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }

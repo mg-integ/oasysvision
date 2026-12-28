@@ -3,6 +3,7 @@ import { Icon } from "@/components/icons";
 import { MonthChart, type Month } from "@/components/month-chart";
 import { Badge, CardHead, Empty, PageHead, Stat, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
+import type { BillSummary } from "@/lib/bills";
 import { date } from "@/lib/format";
 import { money, sumMoney } from "@/lib/money";
 
@@ -46,6 +47,7 @@ export default async function Overview() {
     { data: backOrders },
     { count: toInvoice },
     { count: late },
+    { data: billRows },
     { data: recentRaw },
   ] = await Promise.all([
     Promise.all(ranges.map((r) => supabase.rpc("ov_profit_summary", { p_from: r.from, p_to: r.to }))),
@@ -56,6 +58,7 @@ export default async function Overview() {
     supabase.from("v_back_orders").select("qty_open"),
     supabase.from("v_receivings").select("id", { count: "exact", head: true }).is("invoice_id", null),
     supabase.from("v_invoices").select("id", { count: "exact", head: true }).neq("aging_bucket", "paid").gt("days_overdue", 0),
+    supabase.rpc("ov_bill_summary"),
     supabase
       .from("customer_pos")
       .select("id, po_number, po_date, customers(company_name), customer_po_lines(quantity), brand_pos(id, our_po_number, status)")
@@ -71,6 +74,9 @@ export default async function Overview() {
   const dueNow = sumMoney((balances ?? []).map((b) => b.due_now));
   const waiting = sumMoney((balances ?? []).map((b) => b.not_yet_due));
   const bo = (backOrders ?? []).reduce((s, r) => s + r.qty_open, 0);
+  const bills = ((billRows ?? []) as BillSummary[]).filter((b) => b.brand === "Total");
+  const billsIn = (...buckets: string[]) => bills.filter((b) => buckets.includes(b.bucket));
+  const overdueBills = sumMoney(billsIn("overdue").map((b) => b.balance));
   const recent = (recentRaw ?? []) as unknown as RecentOrder[];
 
   const queue = [
@@ -78,6 +84,7 @@ export default async function Overview() {
     { n: toReceive ?? 0, text: "Brand POs to receive", href: "/receive" },
     { n: toInvoice ?? 0, text: "Shipments to invoice", href: "/invoices" },
     { n: late ?? 0, text: "Invoices past due", href: "/invoices" },
+    { n: billsIn("overdue", "week").reduce((s, b) => s + b.parts, 0), text: "Brand bills due within 7 days", href: "/bills" },
     { n: bo, text: "Frames on back order", href: "/back-orders" },
   ];
 
@@ -93,6 +100,12 @@ export default async function Overview() {
           href="/profit"
         />
         <Stat k="Owed to us" v={money(sumMoney(owedToUs))} s="Unpaid customer invoices" href="/invoices" />
+        <Stat
+          k="Bills due in 30 days"
+          v={money(sumMoney(billsIn("overdue", "week", "month").map((b) => b.balance)))}
+          s={overdueBills === "0.00" ? "Brand invoices, by their terms" : `${money(overdueBills)} past due`}
+          href="/bills"
+        />
         <Stat k="Owed to stores" v={money(sumMoney([dueNow, waiting]))} s={`${money(dueNow)} due now`} href="/store-payouts" />
       </div>
 

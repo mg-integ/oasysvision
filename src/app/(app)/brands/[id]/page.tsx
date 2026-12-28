@@ -215,7 +215,7 @@ export default async function BrandPage({ params, searchParams }: PageProps<"/br
             </label>
             <label>
               Payment terms
-              <input name="payment_terms" defaultValue={brand.payment_terms ?? ""} />
+              <input name="payment_terms" defaultValue={brand.payment_terms ?? ""} placeholder="Net 30, 60, 90" />
             </label>
             <label>
               Minimums

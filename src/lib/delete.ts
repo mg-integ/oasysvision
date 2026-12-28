@@ -44,7 +44,7 @@ export function effectText(kind: DeleteKind, p: DeletePreview): string {
     case "brand_po":
       return "The customer PO keeps these frames, and you can create the brand PO again from there under a new number.";
     case "shipment":
-      return "Its frames go back to open on the brand PO, so you can receive them again.";
+      return "Its frames go back to open on the brand PO, so you can receive them again. The brand's bill for them goes too.";
     case "invoice":
       return "Its profit comes out of your reports and the shipment goes back to ready to invoice. The number isn't used again. If the customer already has this invoice, a credit note is usually better.";
     case "credit_note":

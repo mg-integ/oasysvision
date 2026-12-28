@@ -7,6 +7,8 @@ import { loadDocument } from "@/lib/documents";
 import { pct } from "@/lib/money";
 import { matchItems, matchLine, parseInvoice, type InvoiceColumns, type ParsedInvoice } from "@/lib/invoice-parse";
 import { receiveAndShip, uploadBrandInvoice } from "../../../flow-actions";
+import { BillFields } from "@/components/bill-fields";
+import { billStart } from "@/lib/bills";
 import { ReceiveTable, type ReceiveLine } from "./receive-table";
 
 export default async function ReceivePage({ params, searchParams }: PageProps<"/brand-pos/[id]/receive">) {
@@ -26,7 +28,7 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
   ]);
   if (!bpo) notFound();
   const [{ data: brand }, { data: cpo }] = await Promise.all([
-    supabase.from("brands").select("invoice_columns").eq("id", bpo.brand_id).single(),
+    supabase.from("brands").select("invoice_columns, payment_terms").eq("id", bpo.brand_id).single(),
     supabase.from("customer_pos").select("customer:customers(import_columns)").eq("id", bpo.customer_po_id).single(),
   ]);
   const importCols = (cpo?.customer as { import_columns?: Record<string, string> } | null)?.import_columns ?? {};
@@ -90,6 +92,8 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
     match: matches[l.id] ?? null,
     flags: flags.get(l.id) ?? null,
   }));
+
+  const bill = billStart(invoice?.bill ?? null, brand?.payment_terms ?? null);
 
   const poNote =
     invoice?.poNumber &&
@@ -170,6 +174,13 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
               Notes
               <input name="notes" />
             </label>
+          </div>
+          <div className="card">
+            <CardHead
+              title="Payment terms"
+              note={`What is owed on this invoice and when. It goes on Upcoming bills. ${bill.note}`}
+            />
+            <BillFields key={docId ?? "none"} start={bill} />
           </div>
           <ReceiveTable lines={lines} items={items} />
           <p className="note">

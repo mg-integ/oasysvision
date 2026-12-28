@@ -24,7 +24,7 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
   const { id } = await params;
   const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
-  const [{ data: r }, { data: linesRaw }, { data: file }] = await Promise.all([
+  const [{ data: r }, { data: linesRaw }, { data: rec }] = await Promise.all([
     supabase.from("v_receivings").select("*").eq("id", id).single(),
     supabase
       .from("receiving_lines")
@@ -32,11 +32,11 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
       .eq("receiving_id", id)
       .order("created_at")
       .order("id"),
-    supabase.from("receivings").select("documents(id, file_name)").eq("id", id).maybeSingle(),
+    supabase.from("receivings").select("brand_bill_id, documents(id, file_name)").eq("id", id).maybeSingle(),
   ]);
   if (!r) notFound();
   const lines = (linesRaw ?? []) as unknown as Line[];
-  const doc = file?.documents as unknown as { id: string; file_name: string } | null | undefined;
+  const doc = rec?.documents as unknown as { id: string; file_name: string } | null | undefined;
 
   return (
     <>
@@ -49,7 +49,14 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
         sub={
           <>
             {r.brand} through {r.store}
-            {r.brand_invoice_number && ` · brand invoice ${r.brand_invoice_number}`}
+            {rec?.brand_bill_id ? (
+              <>
+                {" "}
+                · brand invoice <Link href={`/bills/${rec.brand_bill_id}`}>{r.brand_invoice_number || "bill"}</Link>
+              </>
+            ) : (
+              r.brand_invoice_number && ` · brand invoice ${r.brand_invoice_number}`
+            )}
             {doc && (
               <>
                 {" "}
