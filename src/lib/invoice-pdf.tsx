@@ -72,7 +72,6 @@ function InvoicePdf({ inv, lines, company, billTo, notes, payUrl }: Props) {
           <Text style={s.upc}>UPC</Text>
           <Text style={s.qty}>Qty</Text>
           <Text style={s.amt}>Unit price</Text>
-          <Text style={s.amt}>Amount</Text>
         </View>
         {lines.map((l) => (
           <View key={l.id} style={s.row} wrap={false}>
@@ -81,7 +80,6 @@ function InvoicePdf({ inv, lines, company, billTo, notes, payUrl }: Props) {
             <Text style={s.upc}>{l.upc ?? ""}</Text>
             <Text style={s.qty}>{l.quantity}</Text>
             <Text style={s.amt}>{money(l.unit_price)}</Text>
-            <Text style={s.amt}>{money(l.line_subtotal)}</Text>
           </View>
         ))}
 
