@@ -1,8 +1,8 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActiveButton } from "@/components/active-button";
 import { CapsTable } from "@/components/caps-table";
 import { DeleteButton } from "@/components/delete-button";
+import { AddAccountForm, DiscountTable } from "@/components/discount-table";
 import { Flash } from "@/components/flash";
 import { Modal } from "@/components/modal";
 import { PickList } from "@/components/pick-list";
@@ -14,23 +14,36 @@ import { createClient } from "@/lib/supabase/server";
 import { saveBrandProfit } from "../../flow-actions";
 import { addFrame, saveBrand } from "../../record-actions";
 
-type Account = { id: string; store_id: string; account_number: string; stores: { name: string } | null };
+type Account = {
+  id: string;
+  store_id: string;
+  account_number: string;
+  brand_discount_pct: string;
+  customer_discount_pct: string;
+  stores: { name: string } | null;
+};
 
 export default async function BrandPage({ params, searchParams }: PageProps<"/brands/[id]">) {
   const { id } = await params;
   const here = `/brands/${id}`;
   const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
-  const [{ data: brand }, { data: frames }, { data: accountsRaw }, { data: manufacturers }] = await Promise.all([
+  const [{ data: brand }, { data: frames }, { data: accountsRaw }, { data: manufacturers }, { data: stores }] = await Promise.all([
     supabase.from("brands").select("*, profit_value::text").eq("id", id).single(),
     supabase.from("frames").select("*").eq("brand_id", id).order("model"),
-    supabase.from("store_brand_accounts").select("id, store_id, account_number, stores(name)").eq("brand_id", id),
+    supabase
+      .from("store_brand_accounts")
+      .select("id, store_id, account_number, brand_discount_pct::text, customer_discount_pct::text, stores(name)")
+      .eq("brand_id", id),
     supabase.from("manufacturers").select("id, name, active").order("name"),
+    supabase.from("stores").select("id, name").eq("active", true).order("name"),
   ]);
   if (!brand) notFound();
   const [{ period, name }, caps] = await Promise.all([capPeriod(supabase, todayISO()), capUsage(supabase, todayISO(), { brand_id: id })]);
   const manufacturer = manufacturers?.find((m) => m.id === brand.manufacturer_id);
-  const accounts = (accountsRaw ?? []) as unknown as Account[];
+  const accounts = ((accountsRaw ?? []) as unknown as Account[]).sort((a, b) =>
+    (a.stores?.name ?? "").localeCompare(b.stores?.name ?? ""),
+  );
   const invCols = (brand.invoice_columns ?? {}) as { upc?: string; quantity?: string; price?: string; net?: string };
 
   return (
@@ -98,18 +111,29 @@ export default async function BrandPage({ params, searchParams }: PageProps<"/br
             <SubmitButton>Save</SubmitButton>
           </div>
         </form>
-        <p className="note" style={{ marginTop: 16 }}>
-          The discounts (what {brand.name} gives us and what we give the customer) are set per store, on each store&apos;s page:{" "}
-          {accounts.length
-            ? accounts.map((a, i) => (
-                <span key={a.id}>
-                  {i > 0 && ", "}
-                  <Link href={`/stores/${a.store_id}`}>{a.stores?.name}</Link>
-                </span>
-              ))
-            : "no stores yet"}
-          .
-        </p>
+      </div>
+
+      <div className="card">
+        <CardHead
+          title={`${brand.name} discounts by store`}
+          note={`For each store: the discount ${brand.name} gives us and the one we give the customer. New POs start with these. Changing a discount on a PO updates it here too.`}
+        >
+          <Modal secondary trigger="Add store" title={`Add a store account for ${brand.name}`}>
+            <AddAccountForm fixed={{ name: "brand_id", id }} choices={stores ?? []} here={here} />
+          </Modal>
+        </CardHead>
+        <DiscountTable
+          of="Store"
+          here={here}
+          rows={accounts.map((a) => ({
+            id: a.id,
+            name: a.stores?.name ?? "",
+            href: `/stores/${a.store_id}`,
+            account: a.account_number,
+            brandPct: a.brand_discount_pct,
+            customerPct: a.customer_discount_pct,
+          }))}
+        />
       </div>
 
       {caps.length > 0 && (

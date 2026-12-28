@@ -259,6 +259,9 @@ export default async function BrandPoPage({ params, searchParams }: PageProps<"/
                   <p className="note">Locked: part of this PO is invoiced.</p>
                 ) : (
                   <div>
+                    <p className="note">
+                      A discount changed here is also saved as {bpo.store}&apos;s {bpo.brand} discount for new POs. Other POs keep theirs.
+                    </p>
                     <SubmitButton className="secondary">Save pricing</SubmitButton>
                   </div>
                 )}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { money, parseAmount, pct, roundDecimalString } from "../../src/lib/money";
+import { money, parseAmount, parseDiscount, pct, roundDecimalString } from "../../src/lib/money";
 
 test("formats exact decimal strings as dollars", () => {
   assert.equal(money("1234.5"), "$1,234.50");
@@ -25,4 +25,12 @@ test("parses typed amounts", () => {
   assert.equal(parseAmount("$1,234.50"), "1234.50");
   assert.equal(parseAmount("abc"), null);
   assert.equal(parseAmount(""), null);
+});
+
+test("a typed discount is a number from 0 up to 100", () => {
+  assert.equal(parseDiscount("12.5%"), "12.5");
+  assert.equal(parseDiscount("0"), "0");
+  assert.equal(parseDiscount("100"), null);
+  assert.equal(parseDiscount("-5"), null);
+  assert.equal(parseDiscount(""), null);
 });

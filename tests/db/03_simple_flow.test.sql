@@ -81,9 +81,12 @@ begin;
 do $$
 declare
   fx jsonb := test.flow_fixture(); cpo uuid; bpo uuid; l_peahi uuid; l_red uuid; rec uuid; inv uuid;
+  other_cpo uuid; other_bpo uuid; new_cpo uuid;
   pl public.profit_lines; il public.customer_invoice_lines;
 begin
   cpo := test.flow_import(fx, 'EZ-3');
+  other_cpo := test.flow_import(fx, 'EZ-3B');
+  select id into other_bpo from public.brand_pos where customer_po_id = other_cpo and brand_id = (fx->>'brand')::uuid;
   select id into bpo from public.brand_pos where customer_po_id = cpo and brand_id = (fx->>'brand')::uuid;
   select l.id into l_peahi from public.brand_po_lines l join public.frames f on f.id = l.frame_id where l.brand_po_id = bpo and f.model = 'Peahi';
   select l.id into l_red from public.brand_po_lines l join public.frames f on f.id = l.frame_id where l.brand_po_id = bpo and f.model = 'Red Sands';
@@ -101,11 +104,23 @@ begin
     'cannot be reopened');
   perform test.eq('still Submitted while nothing has shipped', (select status from public.brand_pos where id = bpo), 'submitted'::public.brand_po_status);
 
-  -- Edit the pricing for this PO only, then put it back.
+  -- Edit the pricing on the PO, then put it back. A changed discount is saved as the store's too (owner, 28 Dec).
   perform public.ov_update_brand_po_pricing(bpo, 25, 15, 'pct', 5);
   perform test.eq('pricing editable per PO', (select brand_discount_pct from public.brand_pos where id = bpo), 25.0000::numeric);
+  perform test.eq('the store''s discount for the brand follows the PO; the customer''s one, not changed, stays',
+    (select brand_discount_pct || ' ' || customer_discount_pct from public.store_brand_accounts where id = (fx->>'acct')::uuid), '25.0000 15.0000');
+  perform test.eq('another PO of the same store and brand keeps its discount',
+    (select brand_discount_pct from public.brand_pos where id = other_bpo), 20.0000::numeric);
+  perform test.eq('the store''s discount for its other brand stays',
+    (select brand_discount_pct from public.store_brand_accounts where store_id = (fx->>'store')::uuid and brand_id = (fx->>'brand2')::uuid), 10.0000::numeric);
+  new_cpo := test.flow_import(fx, 'EZ-3C');
+  perform test.eq('the next PO starts with the new discount',
+    (select brand_discount_pct from public.brand_pos where customer_po_id = new_cpo and brand_id = (fx->>'brand')::uuid), 25.0000::numeric);
+  perform public.ov_update_brand_po_pricing(other_bpo, 20, 15, 'pct', 6);
+  perform test.eq('changing only the profit on an older PO does not bring its old discount back',
+    (select brand_discount_pct from public.store_brand_accounts where id = (fx->>'acct')::uuid), 25.0000::numeric);
   perform public.ov_update_brand_po_pricing(bpo, 20, 15, 'pct', 5);
-  perform test.eq('the store''s own rule is not changed by a PO edit',
+  perform test.eq('changed back on the PO, changed back on the store',
     (select brand_discount_pct from public.store_brand_accounts where id = (fx->>'acct')::uuid), 20.0000::numeric);
 
   update public.customers set import_columns = '{"expected_price": "PRICE"}' where id = (fx->>'customer')::uuid;
