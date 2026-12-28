@@ -76,7 +76,7 @@ export default async function Overview() {
   const queue = [
     { n: toSend ?? 0, text: "Brand POs to send", href: "/brand-pos?status=new" },
     { n: toReceive ?? 0, text: "Brand POs to receive", href: "/receive" },
-    { n: toInvoice ?? 0, text: "Shipments to invoice", href: "/receivings" },
+    { n: toInvoice ?? 0, text: "Shipments to invoice", href: "/invoices" },
     { n: late ?? 0, text: "Invoices past due", href: "/invoices" },
     { n: bo, text: "Frames on back order", href: "/back-orders" },
   ];

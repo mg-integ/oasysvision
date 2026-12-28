@@ -50,10 +50,6 @@ export function CustomerFields({ c }: { c?: Customer }) {
           <input name="resale_certificate_number" defaultValue={v("resale_certificate_number")} />
         </label>
       </div>
-      <label className="check">
-        <input type="checkbox" name="resale_exempt" defaultChecked={!!c?.resale_exempt} /> Exempt from sales tax (resale certificate).
-        Leave off until the accountant confirms.
-      </label>
     </>
   );
 }

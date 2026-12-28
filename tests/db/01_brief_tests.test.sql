@@ -122,8 +122,8 @@ begin
   inv := public.ov_create_invoice(rec1, '2026-12-06', 10.00, null);
   perform test.eq('the 80 are invoiced alone', (select sum(quantity) from public.customer_invoice_lines where invoice_id = inv), 80::bigint);
   perform test.eq('invoice subtotal 80 x $126', (select subtotal from public.customer_invoices where id = inv), 10080.00::numeric);
-  perform test.eq('NY tax 4% on goods only', (select tax_amount from public.customer_invoices where id = inv), 403.20::numeric);
-  perform test.eq('total = goods + shipping + tax', (select total from public.customer_invoices where id = inv), 10493.20::numeric);
+  perform test.eq('no sales tax is charged', (select tax_amount from public.customer_invoices where id = inv), 0.00::numeric);
+  perform test.eq('total = goods + shipping', (select total from public.customer_invoices where id = inv), 10090.00::numeric);
   perform test.raises('a pickup is invoiced only once', format('select public.ov_create_invoice(%L, %L, 0, null)', rec1, '2026-12-06'), 'already invoiced');
 
   perform test.raises('cannot receive more than is open',
@@ -288,7 +288,7 @@ begin
   perform test.raises('cannot return more than was invoiced',
     format('select public.ov_create_credit_note(%L, %L, %L, %L, 0, %L)', inv, '2026-12-16', 'return', 'x',
       jsonb_build_array(jsonb_build_object('invoice_line_id', l, 'quantity', 2))), 'can still be returned');
-  perform test.eq('invoice balance reduced by the credit incl. tax', public.ov_invoice_balance(inv), 131.04::numeric);
+  perform test.eq('invoice balance reduced by the credit', public.ov_invoice_balance(inv), 126.00::numeric);
 
   -- Price correction of $10 on the remaining frame: store cost stays, payout follows profit (50%).
   perform public.ov_create_credit_note(inv, '2026-12-16', 'price_correction', 'Agreed $10 off',
@@ -308,8 +308,8 @@ do $$
 declare fx jsonb := test.fixture(); inv uuid; l uuid; pay uuid;
 begin
   inv := test.sell(fx, 'profit', 1, '120.00', 'T-PAID');
-  perform public.ov_record_customer_payment((fx->>'customer')::uuid, '2026-12-10', 'ach', 131.04, 0, 'ACH-1', null,
-    jsonb_build_array(jsonb_build_object('invoice_id', inv, 'amount', '131.04')));
+  perform public.ov_record_customer_payment((fx->>'customer')::uuid, '2026-12-10', 'ach', 126.00, 0, 'ACH-1', null,
+    jsonb_build_array(jsonb_build_object('invoice_id', inv, 'amount', '126.00')));
   perform test.eq('invoice paid', (select status from public.customer_invoices where id = inv), 'paid'::public.invoice_status);
   perform test.eq('store due $111 once the customer pays', (select due_now from public.v_store_balances where store_id = (fx->>'s_profit')::uuid), '111.00');
   pay := public.ov_record_store_payout((fx->>'s_profit')::uuid, '2026-12-12', 'ach', 'P-1', null,
@@ -330,8 +330,8 @@ declare fx jsonb := test.fixture(); inv uuid; s0 record; s1 record;
 begin
   inv := test.sell(fx, 'profit', 1, '120.00', 'T-CARD');
   select * into s0 from public.ov_profit_summary(p_customer_id => (fx->>'customer')::uuid);
-  perform public.ov_record_customer_payment((fx->>'customer')::uuid, '2026-12-10', 'card', 131.04, 3.93, 'CARD-1', null,
-    jsonb_build_array(jsonb_build_object('invoice_id', inv, 'amount', '131.04')));
+  perform public.ov_record_customer_payment((fx->>'customer')::uuid, '2026-12-10', 'card', 126.00, 3.93, 'CARD-1', null,
+    jsonb_build_array(jsonb_build_object('invoice_id', inv, 'amount', '126.00')));
   select * into s1 from public.ov_profit_summary(p_customer_id => (fx->>'customer')::uuid);
   perform test.eq('card surcharge: profit unchanged', s1.profit, s0.profit);
   perform test.eq('card surcharge: store payout unchanged', s1.store_payout, s0.store_payout);
@@ -358,18 +358,6 @@ begin
     jsonb_build_array(jsonb_build_object('customer_po_line_id', line, 'list_cost', '120', 'override_discount_pct', '25', 'override_note', 'Matches brand PO')));
   perform test.eq('override: 25% off $120 = $90', (select net_unit_cost from public.brand_po_lines where brand_po_id = bpo), 90.0000::numeric);
   perform test.ok('override flagged with its note', (select discount_overridden and override_note = 'Matches brand PO' from public.brand_po_lines where brand_po_id = bpo));
-end $$;
-rollback;
-
--- Extra: a resale-exempt customer is charged no sales tax; default is off.
-begin;
-do $$
-declare fx jsonb := test.fixture(); inv uuid;
-begin
-  perform test.ok('resale exemption is off by default', not (select resale_exempt from public.customers where id = (fx->>'customer')::uuid));
-  update public.customers set resale_exempt = true where id = (fx->>'customer')::uuid;
-  inv := test.sell(fx, 'profit', 1, '120.00', 'T-EXEMPT');
-  perform test.eq('exempt: no tax', (select tax_amount from public.customer_invoices where id = inv), 0.00::numeric);
 end $$;
 rollback;
 

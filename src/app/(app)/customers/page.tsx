@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Fragment } from "react";
 import { CustomerFields } from "@/components/customer-fields";
 import { DeleteButton } from "@/components/delete-button";
 import { Flash } from "@/components/flash";
@@ -21,7 +20,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
   const [{ data: customers }, { data: markups }] = await Promise.all([
     supabase
       .from("customers")
-      .select("id, company_name, contact_name, email, ship_to_state, payment_terms_days, resale_exempt, active")
+      .select("id, company_name, contact_name, email, ship_to_state, payment_terms_days, active")
       .order("company_name"),
     supabase
       .from("customer_markup_terms")
@@ -62,10 +61,9 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
               active: c.active,
               search: `${c.company_name} ${contact}`,
               cells: [
-                <Fragment key="name">
-                  <Link href={`/customers/${c.id}`}>{c.company_name}</Link>{" "}
-                  {c.resale_exempt && <span className="badge warn">Tax exempt</span>}
-                </Fragment>,
+                <Link key="name" href={`/customers/${c.id}`}>
+                  {c.company_name}
+                </Link>,
                 contact,
                 c.ship_to_state,
                 `Net ${c.payment_terms_days}`,
