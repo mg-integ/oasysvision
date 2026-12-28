@@ -1,11 +1,13 @@
 "use client";
 
 // The frames on a brand PO: set statuses one by one, or tick several and change them together. Lines can be
-// grouped by status. Shipped lines can't be ticked: receiving the brand invoice is what ships them.
+// grouped by status. Shipped is never set by hand: receiving the brand invoice does that. Ticked lines that were
+// received can be moved back to not received.
 
 import { useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { SubmitButton } from "@/components/submit-button";
 import { Badge, CardHead, Table } from "@/components/ui";
+import { UndoReceivingDialog, type ReceivedItem } from "@/components/undo-receiving";
 import { lineLabel } from "@/lib/format";
 import { saveLineStatuses } from "../../flow-actions";
 
@@ -20,6 +22,8 @@ export type PoLine = {
   status: string;
   note: string | null;
   settable: boolean;
+  /** What arrived on this line, receiving by receiving. */
+  received: ReceivedItem[];
 };
 
 const STATUSES = ["pending", "in_stock", "backordered", "discontinued"];
@@ -50,16 +54,34 @@ function setGrouped(on: boolean) {
 
 const items = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
 
-export function LinesForm({ brandPoId, total, lines }: { brandPoId: string; total: string; lines: PoLine[] }) {
+export function LinesForm({
+  brandPoId,
+  total,
+  lines,
+  canUndo,
+}: {
+  brandPoId: string;
+  total: string;
+  lines: PoLine[];
+  /** Owner and partner: received items can be moved back. */
+  canUndo: boolean;
+}) {
   const grouped = useSyncExternalStore(subscribe, readGrouped, () => false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [closing, setClosing] = useState<PoLine[]>([]);
   const form = useRef<HTMLFormElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const undo = useRef<HTMLDialogElement>(null);
   const submitter = useRef<HTMLElement | null>(null);
   const confirmed = useRef(false);
 
   const settable = lines.filter((l) => l.settable);
+  const tickable = lines.filter((l) => l.settable || (canUndo && l.received.length > 0));
+  const canTick = new Set(tickable.map((l) => l.id));
+  const picked = tickable.filter((l) => selected.has(l.id));
+  const pickedSettable = picked.filter((l) => l.settable).length;
+  const pickedReceived = canUndo ? picked.flatMap((l) => l.received) : [];
+  const anyReceived = canUndo && lines.some((l) => l.received.length > 0);
 
   function toggle(ids: string[], on: boolean) {
     setSelected((s) => {
@@ -108,9 +130,9 @@ export function LinesForm({ brandPoId, total, lines }: { brandPoId: string; tota
 
   const row = (l: PoLine) => (
     <tr key={l.id} className={selected.has(l.id) ? "picked" : undefined}>
-      {settable.length > 0 && (
+      {tickable.length > 0 && (
         <td className="tick">
-          {l.settable && (
+          {canTick.has(l.id) && (
             <input
               type="checkbox"
               name="selected"
@@ -133,7 +155,8 @@ export function LinesForm({ brandPoId, total, lines }: { brandPoId: string; tota
         {l.settable ? (
           <>
             <input type="hidden" name="line" value={l.id} />
-            <select name={`status_${l.id}`} defaultValue={l.status} aria-label={`Status of ${l.frame}`}>
+            {/* The key starts the box over when the saved status changes, e.g. once the PO is confirmed. */}
+            <select key={l.status} name={`status_${l.id}`} defaultValue={l.status} aria-label={`Status of ${l.frame}`}>
               {STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {lineLabel(s)}
@@ -154,10 +177,10 @@ export function LinesForm({ brandPoId, total, lines }: { brandPoId: string; tota
     ? GROUPS.flatMap((status) => {
         const inGroup = lines.filter((l) => l.status === status);
         if (!inGroup.length) return [];
-        const ids = inGroup.filter((l) => l.settable).map((l) => l.id);
+        const ids = inGroup.filter((l) => canTick.has(l.id)).map((l) => l.id);
         return [
           <tr key={status} className="group">
-            {settable.length > 0 && (
+            {tickable.length > 0 && (
               <td className="tick">{ids.length > 0 && selectAll(ids, `Select all ${lineLabel(status)}`)}</td>
             )}
             <th scope="rowgroup" colSpan={6}>
@@ -171,7 +194,7 @@ export function LinesForm({ brandPoId, total, lines }: { brandPoId: string; tota
 
   return (
     <>
-      <form ref={form} action={saveLineStatuses} onSubmit={onSubmit} className="card">
+      <form id="po-lines" ref={form} action={saveLineStatuses} onSubmit={onSubmit} className="card">
         <input type="hidden" name="brand_po_id" value={brandPoId} />
         <CardHead title="Frames" note={total}>
           <label className="check">
@@ -188,21 +211,36 @@ export function LinesForm({ brandPoId, total, lines }: { brandPoId: string; tota
             </>
           )}
         </CardHead>
-        {settable.length > 0 && (
+        {tickable.length > 0 && (
           <div className="bulk" role="group" aria-label="Change the selected items">
             <label className="check">
               {selectAll(
-                settable.map((l) => l.id),
+                tickable.map((l) => l.id),
                 "Select all items",
               )}
-              <span role="status">{selected.size ? `Mark ${items(selected.size)} as` : "Select all, or tick items to mark as"}</span>
+              <span role="status">{picked.length ? `${items(picked.length)} selected` : "Select all, or tick items"}</span>
             </label>
-            {STATUSES.map((s) => (
-              <SubmitButton key={s} className="secondary small" name="set_selected" value={s} disabled={!selected.size}>
-                {lineLabel(s)}
-              </SubmitButton>
-            ))}
-            {selected.size > 0 && (
+            {settable.length > 0 && (
+              <>
+                <span className="mark-as">Mark as</span>
+                {STATUSES.map((s) => (
+                  <SubmitButton key={s} className="secondary small" name="set_selected" value={s} disabled={!pickedSettable}>
+                    {lineLabel(s)}
+                  </SubmitButton>
+                ))}
+              </>
+            )}
+            {anyReceived && (
+              <button
+                type="button"
+                className="secondary small"
+                disabled={!pickedReceived.length}
+                onClick={() => undo.current?.showModal()}
+              >
+                Move back to not received
+              </button>
+            )}
+            {picked.length > 0 && (
               <button type="button" className="ghost" onClick={() => setSelected(new Set())}>
                 Clear
               </button>
@@ -212,7 +250,7 @@ export function LinesForm({ brandPoId, total, lines }: { brandPoId: string; tota
         <Table>
           <thead>
             <tr>
-              {settable.length > 0 && <th className="tick" aria-label="Select" />}
+              {tickable.length > 0 && <th className="tick" aria-label="Select" />}
               <th>Frame</th>
               <th className="num">Ordered</th>
               <th className="num">Shipped</th>
@@ -229,6 +267,9 @@ export function LinesForm({ brandPoId, total, lines }: { brandPoId: string; tota
           </p>
         )}
       </form>
+      {anyReceived && (
+        <UndoReceivingDialog dialog={undo} brandPoId={brandPoId} here={`/brand-pos/${brandPoId}`} items={pickedReceived} />
+      )}
 
       <dialog ref={dialog} aria-labelledby="discontinue-title">
         <div className="dialog-head">

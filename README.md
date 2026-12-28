@@ -14,10 +14,16 @@ Stack: Next.js (App Router, TypeScript) on Vercel, Supabase Postgres for data an
    remembered. One brand PO is made per brand, with our PO number (OV-PO-…).
 2. **Download each brand PO's file**: columns removed, renamed and ordered by the store's rules for that brand,
    named with our PO number. Send it and mark the PO **Submitted**.
-3. When the brand confirms, mark each line **In stock**, **Backordered** or **Discontinued**.
+3. When the brand answers, mark the lines it can't send **Backordered** or **Discontinued**, then mark the PO
+   **Confirmed**: every line not marked yet becomes **In stock**. Only lines marked Backordered count as back order.
 4. **Upload the brand's invoice** (PDF, Excel or CSV) and match it to the open PO. Scan UPCs or brand codes, or
    check lines off (Select all). Lines tie to invoice lines by UPC or product code; a line tied by hand teaches the
    app that frame's brand codes. Checked lines are **Shipped**; once every line is, the PO is **Shipped**.
+   The invoice's date, payment terms and total are read too and make its bill: **Upcoming bills** lists what is due
+   and when, by brand. Split terms (Net 30, 60, 90) make one payment per date; terms that can't be read are asked
+   for. Marking a bill paid records that the brand was paid; it doesn't change what we owe the store.
+   The invoice number is needed only when no invoice file is uploaded. Until a shipment is invoiced, the owner or
+   partner can tick received items (on the brand PO or the shipment) and move them back to not received.
 5. **Invoice each shipment** (30-day terms). It is emailed to the customer as a PDF and shows **Emailed to customer**
    (see "Emailing invoices"). Then record the payment; the profit is split with the store.
 
@@ -40,13 +46,13 @@ The app only formats the results, which reach it as text.
 | --- | --- |
 | Store's cost | List cost typed from the store's brand PO, less the discount rules in force on the **brand PO date**, applied one after another (20% then 10% off $100 = $72). Staff can override the discount with a required note. Volume minimums count every frame on the brand PO. |
 | Customer price | List cost + the customer's markup in force on the **customer PO date**, rounded half-up to the cent. |
-| Profit | Invoice before shipping and tax − the store's cost. Shipping, sales tax and card surcharges are never profit. The brand's shipping and tax to the store are absorbed by the store. |
+| Profit | Invoice before shipping and tax − the store's cost. Shipping and card surcharges are never profit. No sales tax is charged: every customer is a reseller. The brand's shipping and tax to the store are absorbed by the store. |
 | Store payout | Terms in force on the customer PO date: % of profit, % of list cost, or a flat fee per frame. If the payout is more than the profit, the store is still paid and the line is flagged. |
 | Owner / partner | Oasys Vision's share (profit − payout) is split by the dated owner/partner % (50/50 sample). The odd cent goes to the partner so the shares always add up. |
 | Rebates | Count in profit only once received; split by the store's dated rebate share. (Tables only in stage 1.) |
 | Returns, defects, unsold | A credit note sends the frames back to the store and reverses the store's cost and payout. |
 | Price corrections | A credit note lowers revenue; a store paid a % of profit shares in it. |
-| History | Every term used is copied onto the record it priced, so changing a rule never changes the past. Issued invoices, credit notes and profit lines can't be edited or deleted. |
+| History | Every term used is copied onto the record it priced, so changing a rule never changes the past. An issued invoice's dates, shipping, notes and prices can be edited (its profit follows); every change is kept in the audit history. |
 
 Stage 1 assumptions to confirm before go-live are listed in the pull request and in `docs/stage1-notes.md`.
 
@@ -66,6 +72,11 @@ Customers, stores, manufacturers, brands and frames can be marked **inactive**: 
 refused on new orders, while orders already placed carry on. A customer, store or brand can be deleted (owner and
 partner only) while no order or payment uses it; its own set-up, such as frames and store accounts, goes with it.
 
+**Ordering caps** (`/caps`, also on each store and brand page): how many pieces may be ordered from a store's account
+with a brand, per calendar month (the owner or partner can change it to week, quarter or year). A brand PO counts from
+the day it is submitted; discontinued and cancelled pieces come off. A PO that would go over is held, file included,
+until someone allows it with a note, which is kept on the PO. No cap means no limit.
+
 Roles: **owner** and **partner** (everything, including the owner/partner split, company details and roles),
 **staff** (day-to-day work), **store viewer** (read-only: its own cost, payout and paid status; screens in stage 3).
 Row-level security is on for every table; orders, invoices, profit and payments can only be written through the
@@ -82,7 +93,7 @@ turn on 2-Step Verification for the mailbox and create an app password for it. U
 
 ## Tests
 
-- `npm run test:db`: the five tests from the brief plus returns, losses, card surcharges, overrides, tax exemption,
+- `npm run test:db`: the five tests from the brief plus returns, losses, card surcharges, overrides, invoice edits,
   audit history and the security rules, against a throwaway database. Needs a Postgres 16 server
   (`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`); see `.github/workflows/ci.yml`.
 - `npm test`: unit tests for money formatting.

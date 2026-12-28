@@ -68,6 +68,8 @@ begin
   perform test.raises('nobody writes the audit history', $q$insert into public.audit_log (table_name, action) values ('x', 'INSERT')$q$, 'permission denied');
   perform test.raises('staff cannot delete records',
     $q$select public.ov_delete_record('invoice', (select id from public.customer_invoices limit 1), '')$q$, 'Only the owner or partner');
+  perform test.raises('staff cannot move received items back',
+    $q$select public.ov_undo_receiving(array(select id from public.receiving_lines limit 1))$q$, 'Only the owner or partner');
   perform test.eq('staff can mark a customer inactive',
     public.ov_set_active('customer', array(select id from public.customers limit 1), false), 1);
   insert into public.manufacturers (name) values ('Staff Added Maker');

@@ -1,30 +1,44 @@
 import { notFound } from "next/navigation";
 import { ActiveButton } from "@/components/active-button";
+import { CapsTable } from "@/components/caps-table";
 import { DeleteButton } from "@/components/delete-button";
+import { AddAccountForm, DiscountTable } from "@/components/discount-table";
 import { Flash } from "@/components/flash";
 import { payoutText, TermDates } from "@/components/terms";
 import { Modal } from "@/components/modal";
 import { SubmitButton } from "@/components/submit-button";
 import { Badge, CardHead, Empty, PageHead, Stat, todayISO } from "@/components/ui";
 import { isAdmin, requireInternal } from "@/lib/auth";
+import { capPeriod, capUsage } from "@/lib/caps-data";
 import { createClient } from "@/lib/supabase/server";
 import { date, label } from "@/lib/format";
 import { money, pct } from "@/lib/money";
 import { saveAccountRules, setStoreShare } from "../../flow-actions";
-import { addBrandAccount, saveStore } from "../../record-actions";
+import { saveStore } from "../../record-actions";
 import { ColumnRules } from "./column-rules";
+
+type Account = {
+  id: string;
+  brand_id: string;
+  account_number: string;
+  brand_discount_pct: string;
+  customer_discount_pct: string;
+  po_columns: { from: string; to: string }[];
+  po_file_type: string;
+  brands: { name: string } | null;
+};
 
 export default async function StorePage({ params, searchParams }: PageProps<"/stores/[id]">) {
   const { id } = await params;
   const here = `/stores/${id}`;
   const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
-  const [{ data: store }, { data: accounts }, { data: brands }, { data: payouts }, { data: recent }, { data: balance }] = await Promise.all(
+  const [{ data: store }, { data: accountsRaw }, { data: brands }, { data: payouts }, { data: recent }, { data: balance }] = await Promise.all(
     [
       supabase.from("stores").select("*").eq("id", id).single(),
       supabase
         .from("store_brand_accounts")
-        .select("id, account_number, notes, brand_discount_pct::text, customer_discount_pct::text, po_columns, po_file_type, brands(name)")
+        .select("id, brand_id, account_number, brand_discount_pct::text, customer_discount_pct::text, po_columns, po_file_type, brands(name)")
         .eq("store_id", id),
       supabase.from("brands").select("id, name").eq("active", true).order("name"),
       supabase
@@ -43,7 +57,11 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
     ],
   );
   if (!store) notFound();
+  const accounts = ((accountsRaw ?? []) as unknown as Account[]).sort((a, b) =>
+    (a.brands?.name ?? "").localeCompare(b.brands?.name ?? ""),
+  );
   const today = todayISO();
+  const [{ period, name }, caps] = await Promise.all([capPeriod(supabase, today), capUsage(supabase, today, { store_id: id })]);
   const current = (payouts ?? []).find((t) => t.starts_on <= today && (!t.ends_on || t.ends_on >= today)) ?? null;
   // Column names seen in this store's uploaded customer POs.
   const knownHeaders = [...new Set((recent ?? []).flatMap((r) => (r.source_headers as string[] | null) ?? []))];
@@ -121,50 +139,50 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
         )}
       </div>
 
+      <div className="card">
+        <CardHead
+          title={`Discounts through ${store.name}`}
+          note="For each brand: the discount the brand gives us and the one we give the customer. New POs start with these. Changing a discount on a PO updates it here too."
+        >
+          <Modal secondary trigger="Add brand" title="Add a brand account">
+            <AddAccountForm fixed={{ name: "store_id", id }} choices={brands ?? []} here={here} />
+          </Modal>
+        </CardHead>
+        <DiscountTable
+          of="Brand"
+          here={here}
+          rows={accounts.map((a) => ({
+            id: a.id,
+            name: a.brands?.name ?? "",
+            href: `/brands/${a.brand_id}`,
+            account: a.account_number,
+            brandPct: a.brand_discount_pct,
+            customerPct: a.customer_discount_pct,
+          }))}
+        />
+      </div>
+
+      {caps.length > 0 && (
+        <div className="card">
+          <CardHead title="Ordering caps" note={`Pieces per ${period} we may order through ${store.name}, per brand.`} />
+          <CapsTable rows={caps} by="store" only here={here} name={name} />
+        </div>
+      )}
+
       <CardHead
-        title={`Brands through ${store.name}`}
-        note={
-          <>
-            For each brand: the discount the brand gives us, the discount we give the customer, and how the customer&apos;s PO file is
-            changed before it goes to the brand. Account numbers only; brand account passwords are never stored here.
-          </>
-        }
-      >
-        <Modal secondary trigger="Add brand" title="Add a brand account">
-          <form action={addBrandAccount} className="form">
-            <input type="hidden" name="store_id" value={id} />
-            <input type="hidden" name="back" value={here} />
-            <label>
-              Brand
-              <select name="brand_id" required>
-                {brands?.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Account number
-              <input name="account_number" required />
-            </label>
-            <div>
-              <SubmitButton>Add brand</SubmitButton>
-            </div>
-          </form>
-        </Modal>
-      </CardHead>
+        title="Files for each brand"
+        note="How the customer's PO file is changed before it goes to the brand. Account numbers only; brand account passwords are never stored here."
+      />
       <div className="card stack">
-        {accounts?.length ? (
+        {accounts.length ? (
           accounts.map((a) => {
-            const brand = (a.brands as unknown as { name: string } | null)?.name ?? "";
+            const brand = a.brands?.name ?? "";
             return (
               <details key={a.id} open={accounts.length === 1}>
                 <summary>
                   {brand}
                   <span className="note">
-                    We get {pct(a.brand_discount_pct)}, customer gets {pct(a.customer_discount_pct)} ·{" "}
-                    {(a.po_columns as unknown[]).length ? `${(a.po_columns as unknown[]).length} columns sent` : "all columns sent"} ·{" "}
+                    {a.po_columns.length ? `${a.po_columns.length} columns sent` : "all columns sent"} ·{" "}
                     {a.account_number}
                   </span>
                 </summary>
@@ -177,24 +195,6 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
                       <input name="account_number" defaultValue={a.account_number} required />
                     </label>
                     <label>
-                      Discount we get from {brand} %
-                      <input
-                        name="brand_discount_pct"
-                        inputMode="decimal"
-                        defaultValue={Number(a.brand_discount_pct).toString()}
-                        required
-                      />
-                    </label>
-                    <label>
-                      Discount we give the customer %
-                      <input
-                        name="customer_discount_pct"
-                        inputMode="decimal"
-                        defaultValue={Number(a.customer_discount_pct).toString()}
-                        required
-                      />
-                    </label>
-                    <label>
                       File for {brand}
                       <select name="po_file_type" defaultValue={a.po_file_type}>
                         <option value="xlsx">Excel (.xlsx)</option>
@@ -203,7 +203,7 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
                     </label>
                   </div>
                   <h3>Columns in the file for {brand}</h3>
-                  <ColumnRules name="po_columns" saved={a.po_columns as { from: string; to: string }[]} known={knownHeaders} />
+                  <ColumnRules name="po_columns" saved={a.po_columns} known={knownHeaders} />
                   <div>
                     <SubmitButton>Save {brand} rules</SubmitButton>
                   </div>

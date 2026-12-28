@@ -5,11 +5,12 @@
 
 import { redirect } from "next/navigation";
 import { requireInternal } from "@/lib/auth";
-import { back, dbMessage, done, str } from "@/lib/actions";
+import { back, dbMessage, done, local, str } from "@/lib/actions";
 import { loadDocument, saveDocument } from "@/lib/documents";
 import { buildLines, poNumberFromFileName, savedColumnsFit, type ImportColumns } from "@/lib/import";
 import { lineLabel } from "@/lib/format";
-import { parseAmount } from "@/lib/money";
+import { readBill } from "@/lib/bills";
+import { parseAmount, parseDiscount } from "@/lib/money";
 import { readTable, type ColumnRule } from "@/lib/sheets";
 import { createClient } from "@/lib/supabase/server";
 
@@ -139,29 +140,40 @@ export async function submitBrandPo(form: FormData) {
   await requireInternal();
   const supabase = await createClient();
   const id = str(form, "brand_po_id")!;
-  const { error } = await supabase.rpc("ov_submit_brand_po", { p_brand_po_id: id, p_submitted_on: str(form, "submitted_on") });
-  if (error) back(`/brand-pos/${id}`, dbMessage(error));
-  done(`/brand-pos/${id}`, "Marked submitted. When the brand confirms, mark each line's status.");
+  const on = str(form, "submitted_on");
+  const { error } = await supabase.rpc("ov_submit_brand_po", { p_brand_po_id: id, p_submitted_on: on });
+  // The date decides which period's cap applies, so the page shows the cap for the date that was refused.
+  if (error) back(`/brand-pos/${id}${on ? `?on=${on}` : ""}`, dbMessage(error));
+  done(`/brand-pos/${id}`, "Marked submitted. When the brand answers, mark it confirmed.");
 }
 
-/** Saves every line's status. "Mark all" and the buttons for the ticked lines override what the lines show. */
+/** Saves every line's status. "Mark all" and the buttons for the ticked lines override what the lines show.
+ *  "Mark confirmed" saves them too, then the lines still not confirmed become In stock. */
 export async function saveLineStatuses(form: FormData) {
   await requireInternal();
   const supabase = await createClient();
   const id = str(form, "brand_po_id")!;
   const all = str(form, "set_all");
   const bulk = str(form, "set_selected");
-  const selected = new Set(bulk ? form.getAll("selected").map(String) : []);
-  const lines = form
-    .getAll("line")
-    .map(String)
-    .map((lineId) => ({
-      brand_po_line_id: lineId,
-      status: all ?? (selected.has(lineId) ? bulk : str(form, `status_${lineId}`)) ?? "pending",
-      note: str(form, `note_${lineId}`),
-    }));
+  const settable = form.getAll("line").map(String);
+  const ticked = new Set(bulk ? form.getAll("selected").map(String) : []);
+  // Shipped lines can be ticked too (to move them back), but their status isn't set by hand.
+  const selected = new Set(settable.filter((lineId) => ticked.has(lineId)));
+  const lines = settable.map((lineId) => ({
+    brand_po_line_id: lineId,
+    status: all ?? (selected.has(lineId) ? bulk : str(form, `status_${lineId}`)) ?? "pending",
+    note: str(form, `note_${lineId}`),
+  }));
   const { error } = await supabase.rpc("ov_set_line_statuses", { p_brand_po_id: id, p_lines: lines });
   if (error) back(`/brand-pos/${id}`, dbMessage(error));
+  if (str(form, "confirm")) {
+    const { error: confirmError } = await supabase.rpc("ov_confirm_brand_po", {
+      p_brand_po_id: id,
+      p_confirmed_on: str(form, "confirmed_on"),
+    });
+    if (confirmError) back(`/brand-pos/${id}`, dbMessage(confirmError));
+    done(`/brand-pos/${id}`, "Marked confirmed. Items not marked backordered or discontinued are now in stock.");
+  }
   done(
     `/brand-pos/${id}`,
     selected.size ? `${selected.size} item${selected.size === 1 ? "" : "s"} changed to ${lineLabel(bulk)}.` : "Line statuses saved.",
@@ -173,10 +185,11 @@ export async function saveBrandPoPricing(form: FormData) {
   const supabase = await createClient();
   const id = str(form, "brand_po_id")!;
   const here = `/brand-pos/${id}`;
-  const brandDisc = parseAmount(form.get("brand_discount_pct"));
-  const custDisc = parseAmount(form.get("customer_discount_pct"));
+  const brandDisc = parseDiscount(form.get("brand_discount_pct"));
+  const custDisc = parseDiscount(form.get("customer_discount_pct"));
   const profit = parseAmount(form.get("profit_value"));
-  if (brandDisc === null || custDisc === null || profit === null) back(here, "Enter both discounts and the profit.");
+  if (brandDisc === null || custDisc === null || profit === null) back(here, "Enter both discounts (0 to 99.99) and the profit.");
+  const { data: before } = await supabase.from("v_brand_pos").select("store, brand, brand_discount_pct, customer_discount_pct").eq("id", id).single();
   const { error } = await supabase.rpc("ov_update_brand_po_pricing", {
     p_brand_po_id: id,
     p_brand_discount_pct: brandDisc,
@@ -185,7 +198,10 @@ export async function saveBrandPoPricing(form: FormData) {
     p_profit_value: profit,
   });
   if (error) back(here, dbMessage(error));
-  done(here, "Pricing for this PO saved.");
+  // The database saves a changed discount as the store's own too; say so.
+  const changed =
+    before && (Number(before.brand_discount_pct) !== Number(brandDisc) || Number(before.customer_discount_pct) !== Number(custDisc));
+  done(here, changed ? `Pricing saved. New ${before.brand} POs through ${before.store} start with this discount too.` : "Pricing for this PO saved.");
 }
 
 export async function updateStorePoNumber(form: FormData) {
@@ -252,7 +268,8 @@ export async function receiveAndShip(form: FormData) {
     });
   }
   if (!lines.length) back(here, "Scan or check off at least one item.");
-  const { data, error } = await supabase.rpc("ov_receive_and_ship", {
+  if (!str(form, "invoice_date")) back(here, "Enter the date on the brand invoice.");
+  const { data, error } = await supabase.rpc("ov_receive_with_bill", {
     p_brand_po_id: id,
     p_received_on: str(form, "received_on"),
     p_brand_invoice_number: str(form, "brand_invoice_number"),
@@ -261,24 +278,59 @@ export async function receiveAndShip(form: FormData) {
     p_tracking_number: str(form, "tracking_number"),
     p_notes: str(form, "notes"),
     p_lines: lines,
+    p_bill: readBill(form, here),
   });
   if (error) back(here, dbMessage(error));
   redirect(`/receivings/${data}?ok=${encodeURIComponent("Received and marked shipped. Now invoice it.")}`);
+}
+
+/** Takes received items back, as if they never arrived, and shows them open on the brand PO. */
+export async function undoReceiving(form: FormData) {
+  await requireInternal();
+  const supabase = await createClient();
+  const here = local(str(form, "here"));
+  const { data, error } = await supabase.rpc("ov_undo_receiving", {
+    p_receiving_line_ids: form.getAll("receiving_line").map(String),
+  });
+  if (error) back(here, dbMessage(error));
+  done(`/brand-pos/${str(form, "brand_po_id")}`, `${data} frame${data === 1 ? "" : "s"} moved back to not received.`);
 }
 
 // ---------------------------------------------------------------------------
 // Rules
 // ---------------------------------------------------------------------------
 
-/** A store's account with a brand: discounts, and how the PO file is reformatted for that brand. */
+/** The discounts typed for several stores and brands at once. Only the ones that were changed are written, so a page
+ *  left open doesn't undo a discount changed on a PO in the meantime. */
+export async function saveDiscounts(form: FormData) {
+  await requireInternal();
+  const supabase = await createClient();
+  const here = local(str(form, "back"));
+  const updates: { id: string; row: Record<string, string> }[] = [];
+  for (const id of form.getAll("account").map(String)) {
+    const row: Record<string, string> = {};
+    for (const key of ["brand", "customer"]) {
+      const typed = parseDiscount(form.get(`${key}_${id}`));
+      if (typed === null) back(here, "Enter each discount as a number from 0 to 99.99.");
+      if (Number(typed) !== Number(str(form, `${key}_was_${id}`))) row[`${key}_discount_pct`] = typed!;
+    }
+    if (Object.keys(row).length) updates.push({ id, row });
+  }
+  if (!updates.length) done(here, "No discount was changed.");
+  for (const { id, row } of updates) {
+    const { data, error } = await supabase.from("store_brand_accounts").update(row).eq("id", id).select("id");
+    if (error) back(here, dbMessage(error));
+    if (!data?.length) back(here, "A discount was not saved: the account may have been deleted, or you don't have permission.");
+  }
+  done(here, "Discounts saved. New POs use them; POs already made keep theirs.");
+}
+
+/** A store's account with a brand: its number, and how the PO file is reformatted for that brand. */
 export async function saveAccountRules(form: FormData) {
   await requireInternal();
   const supabase = await createClient();
   const id = str(form, "id")!;
   const here = str(form, "back") ?? "/stores";
-  const brandDisc = parseAmount(form.get("brand_discount_pct"));
-  const custDisc = parseAmount(form.get("customer_discount_pct"));
-  if (brandDisc === null || custDisc === null) back(here, "Enter both discounts (0 if none).");
   let rules: ColumnRule[] = [];
   try {
     rules = (JSON.parse(String(form.get("po_columns") ?? "[]")) as ColumnRule[]).filter((r) => r.from);
@@ -289,8 +341,6 @@ export async function saveAccountRules(form: FormData) {
     .from("store_brand_accounts")
     .update({
       account_number: str(form, "account_number"),
-      brand_discount_pct: brandDisc,
-      customer_discount_pct: custDisc,
       po_file_type: str(form, "po_file_type") ?? "xlsx",
       po_columns: rules,
     })

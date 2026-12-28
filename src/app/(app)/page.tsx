@@ -3,8 +3,9 @@ import { Icon } from "@/components/icons";
 import { MonthChart, type Month } from "@/components/month-chart";
 import { Badge, CardHead, Empty, PageHead, Stat, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
+import type { BillSummary } from "@/lib/bills";
 import { date } from "@/lib/format";
-import { money } from "@/lib/money";
+import { money, sumMoney } from "@/lib/money";
 
 export const metadata = { title: "Overview" };
 
@@ -17,18 +18,6 @@ type RecentOrder = {
   customer_po_lines: { quantity: number }[];
   brand_pos: { id: string; our_po_number: string; status: string }[];
 };
-
-/** Adds decimal strings exactly, in cents, without floating point. */
-function sum(xs: string[]): string {
-  const cents = xs.reduce((acc, x) => {
-    const [w, f = ""] = x.replace("-", "").split(".");
-    const c = BigInt(w || "0") * BigInt(100) + BigInt((f + "00").slice(0, 2));
-    return acc + (x.startsWith("-") ? -c : c);
-  }, BigInt(0));
-  const neg = cents < BigInt(0);
-  const abs = neg ? -cents : cents;
-  return `${neg ? "-" : ""}${abs / BigInt(100)}.${(abs % BigInt(100)).toString().padStart(2, "0")}`;
-}
 
 /** The last six calendar months, oldest first, as date ranges. */
 function lastMonths() {
@@ -58,16 +47,18 @@ export default async function Overview() {
     { data: backOrders },
     { count: toInvoice },
     { count: late },
+    { data: billRows },
     { data: recentRaw },
   ] = await Promise.all([
     Promise.all(ranges.map((r) => supabase.rpc("ov_profit_summary", { p_from: r.from, p_to: r.to }))),
     supabase.rpc("ov_aging_summary"),
     supabase.from("v_store_balances").select("due_now, not_yet_due"),
     supabase.from("brand_pos").select("id", { count: "exact", head: true }).eq("status", "new"),
-    supabase.from("brand_pos").select("id", { count: "exact", head: true }).in("status", ["submitted", "partially_shipped"]),
+    supabase.from("brand_pos").select("id", { count: "exact", head: true }).in("status", ["submitted", "confirmed", "partially_shipped"]),
     supabase.from("v_back_orders").select("qty_open"),
     supabase.from("v_receivings").select("id", { count: "exact", head: true }).is("invoice_id", null),
     supabase.from("v_invoices").select("id", { count: "exact", head: true }).neq("aging_bucket", "paid").gt("days_overdue", 0),
+    supabase.rpc("ov_bill_summary"),
     supabase
       .from("customer_pos")
       .select("id, po_number, po_date, customers(company_name), customer_po_lines(quantity), brand_pos(id, our_po_number, status)")
@@ -80,16 +71,20 @@ export default async function Overview() {
   });
   const m = (summaries[5].data as Summary[] | null)?.[0];
   const owedToUs = ((aging ?? []) as { customer: string; balance: string }[]).filter((a) => a.customer === "Total").map((a) => a.balance);
-  const dueNow = sum((balances ?? []).map((b) => b.due_now));
-  const waiting = sum((balances ?? []).map((b) => b.not_yet_due));
+  const dueNow = sumMoney((balances ?? []).map((b) => b.due_now));
+  const waiting = sumMoney((balances ?? []).map((b) => b.not_yet_due));
   const bo = (backOrders ?? []).reduce((s, r) => s + r.qty_open, 0);
+  const bills = ((billRows ?? []) as BillSummary[]).filter((b) => b.brand === "Total");
+  const billsIn = (...buckets: string[]) => bills.filter((b) => buckets.includes(b.bucket));
+  const overdueBills = sumMoney(billsIn("overdue").map((b) => b.balance));
   const recent = (recentRaw ?? []) as unknown as RecentOrder[];
 
   const queue = [
     { n: toSend ?? 0, text: "Brand POs to send", href: "/brand-pos?status=new" },
     { n: toReceive ?? 0, text: "Brand POs to receive", href: "/receive" },
-    { n: toInvoice ?? 0, text: "Shipments to invoice", href: "/receivings" },
+    { n: toInvoice ?? 0, text: "Shipments to invoice", href: "/invoices" },
     { n: late ?? 0, text: "Invoices past due", href: "/invoices" },
+    { n: billsIn("overdue", "week").reduce((s, b) => s + b.parts, 0), text: "Brand bills due within 7 days", href: "/bills" },
     { n: bo, text: "Frames on back order", href: "/back-orders" },
   ];
 
@@ -104,8 +99,14 @@ export default async function Overview() {
           s={`Owner ${money(m?.owner_total ?? "0")} · Partner ${money(m?.partner_total ?? "0")}`}
           href="/profit"
         />
-        <Stat k="Owed to us" v={money(sum(owedToUs))} s="Unpaid customer invoices" href="/invoices" />
-        <Stat k="Owed to stores" v={money(sum([dueNow, waiting]))} s={`${money(dueNow)} due now`} href="/store-payouts" />
+        <Stat k="Owed to us" v={money(sumMoney(owedToUs))} s="Unpaid customer invoices" href="/invoices" />
+        <Stat
+          k="Bills due in 30 days"
+          v={money(sumMoney(billsIn("overdue", "week", "month").map((b) => b.balance)))}
+          s={overdueBills === "0.00" ? "Brand invoices, by their terms" : `${money(overdueBills)} past due`}
+          href="/bills"
+        />
+        <Stat k="Owed to stores" v={money(sumMoney([dueNow, waiting]))} s={`${money(dueNow)} due now`} href="/store-payouts" />
       </div>
 
       <div className="split even">
@@ -182,7 +183,8 @@ export default async function Overview() {
             Upload the customer&apos;s PO (Excel or CSV) and pick the store. The app makes one brand PO per brand, with our PO number.
           </li>
           <li>
-            Download each brand PO&apos;s file, send it, and mark it submitted. When the brand confirms, mark each line&apos;s status.
+            Download each brand PO&apos;s file, send it, and mark it submitted. Mark what the brand says is
+            backordered or discontinued, then mark the PO confirmed: every other line becomes in stock.
           </li>
           <li>Upload the brand&apos;s invoice, then scan or check off what arrived. Those frames are marked shipped.</li>
           <li>Invoice each shipment: brand price less the customer&apos;s discount, plus our profit. 30-day terms.</li>

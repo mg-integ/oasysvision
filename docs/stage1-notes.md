@@ -28,7 +28,7 @@ Decided by the owner:
 - USD only; each invoice line rounds half-up to the cent.
 - A store's payout falls due once the customer pays the invoice (`v_store_balances.due_now`).
 - The owner/partner split saved on an order line is the one in force on the customer PO date.
-- Sales tax applies to frames only, not to shipping, at the ship-to state's rate on the invoice date.
+- No sales tax on any invoice: every customer is a reseller (owner, 28 December 2026).
 - When a store is paid a % of profit and the line makes a loss, its payout is $0 (never negative) and the line is flagged.
 - Rebate splits use the store's rebate share and the owner/partner split in force at the end of the rebate period
   (rebate screens come in stage 2; confirm then).
@@ -57,3 +57,52 @@ invoices and payments could only be corrected.
 - A customer payment or store payout stops the delete; it has to be deleted first, on its own.
 - Deleting a brand PO keeps the customer PO's frames; the brand PO can be created again from the customer PO.
 - Only the owner and partner can delete. Numbers are not reused, and deleted rows stay in the audit history.
+
+## Upcoming bills (28 December 2026)
+
+The owner asked for payment terms to be read from the brand's invoice, and a dashboard of upcoming bills like the
+one for customer invoices.
+
+- One bill per brand invoice and store account. An invoice received in several goes, or covering several POs, stays
+  one bill.
+- The store pays the brand (order flow in the brief), so a bill is on the store's account. Its cost is also part of
+  what we owe the store under Store payouts; the two are not added together anywhere.
+- The amount is the invoice's printed total, freight and tax included. Without one it is the cost of what was received.
+- A printed due date wins over the terms, except for split terms. "Prepaid" and "due on receipt" fall due on the
+  invoice date. Early-payment discounts (2% 10) are not used.
+- Invoices without readable terms use the brand's usual terms (set on the brand's page), for a person to confirm.
+- A bill marked paid has to be marked unpaid before its shipment can be deleted.
+
+## Confirming POs and taking received items back (28 December 2026)
+
+Asked for by the owner:
+
+- Marking a brand PO Confirmed makes every line In stock except those already Backordered or Discontinued.
+- No brand invoice number is needed once the invoice file is uploaded.
+- Customer POs and brand POs are listed by status, in the order it happens: New, Submitted, Confirmed, Partially
+  shipped, Shipped, Closed. A customer PO is as far along as its slowest brand PO.
+- Received items can be moved back as if they never arrived. The line gets the status it had before.
+- Uploaded files open in the app.
+
+Chosen while building:
+
+- "Back order" counts only lines marked Backordered. Before, every frame still to arrive was counted.
+- Items already on a customer invoice can't be moved back until that invoice is deleted.
+- Moving items back is for the owner and partner, like deleting. When the last item of a shipment goes back, the
+  shipment and its uploaded brand invoice go too.
+
+## Editing invoices (28 December 2026)
+
+The owner asked to edit issued invoices. This replaces the older rule that only a credit note could correct one.
+
+- Dates, shipping, notes and the price of each frame can change. Quantities follow what was received.
+- Profit, the store's payout and the owner/partner split are worked out again from the new price.
+- A price can't change once the line has a credit note, or once the store was paid an amount that would change.
+- The total can't go below what the customer has already paid or been credited.
+- The sales tax tables and columns stay in the database, unused, so older invoices still add up.
+
+## Discounts per store and brand (28 December 2026)
+
+- The discount we get and the one the customer gets are set in one table on each store's page and each brand's page.
+- A discount changed on a brand PO is also saved as that store's discount for that brand, for the POs made after it.
+  POs already made, and invoices, are not repriced. Profit changed on a PO stays on that PO.

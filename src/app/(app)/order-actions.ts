@@ -7,8 +7,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireInternal } from "@/lib/auth";
 import { back, dbMessage, done, str } from "@/lib/actions";
-import { emailInvoice } from "@/lib/invoice-email";
-import { mailReady } from "@/lib/mailer";
+import { emailInvoice, emailNewInvoice } from "@/lib/invoice-email";
 import { parseAmount } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 
@@ -30,7 +29,7 @@ export async function createCustomerPo(form: FormData) {
     .eq("id", str(form, "customer_id")!)
     .single();
   const shipToState = str(form, "ship_to_state") ?? customer?.ship_to_state ?? null;
-  if (!shipToState) back("/orders/new", "Enter the ship-to state (it sets the sales tax rate).");
+  if (!shipToState) back("/orders/new", "Enter the ship-to state.");
   const { data, error } = await supabase.rpc("ov_create_customer_po", {
     p_customer_id: str(form, "customer_id"),
     p_po_number: str(form, "po_number"),
@@ -181,13 +180,8 @@ export async function createInvoice(form: FormData) {
   });
   if (error) back(`/receivings/${recId}`, dbMessage(error));
   const here = `/invoices/${data}`;
-  const [{ data: company }, { data: inv }] = await Promise.all([
-    supabase.from("company_settings").select("auto_email_invoices").maybeSingle(),
-    supabase.from("customer_invoices").select("customers(email)").eq("id", data).single(),
-  ]);
-  if (!mailReady() || !company?.auto_email_invoices) done(here, "Invoice issued.");
-  const customer = inv?.customers as unknown as { email: string | null } | null;
-  const sent = await emailInvoice(data, customer?.email);
+  const sent = await emailNewInvoice(data);
+  if (!sent) done(here, "Invoice issued.");
   if ("error" in sent) {
     revalidatePath("/", "layout");
     back(here, `The invoice is issued, but wasn't emailed. ${sent.error}`);
@@ -205,6 +199,26 @@ export async function sendInvoice(form: FormData) {
     back(here, `Not emailed. ${sent.error}`);
   }
   done("/invoices", `Invoice emailed to ${sent.sentTo}.`);
+}
+
+export async function updateInvoice(form: FormData) {
+  await requireInternal();
+  const supabase = await createClient();
+  const id = str(form, "invoice_id")!;
+  const { error } = await supabase.rpc("ov_update_invoice", {
+    p_invoice_id: id,
+    p_invoice_date: str(form, "invoice_date"),
+    p_due_date: str(form, "due_date"),
+    p_shipping_amount: parseAmount(form.get("shipping_amount")),
+    p_notes: str(form, "notes"),
+    p_lines: form
+      .getAll("line")
+      .map(String)
+      .map((line) => ({ invoice_line_id: line, unit_price: parseAmount(form.get(`price_${line}`)) })),
+  });
+  if (error) back(`/invoices/${id}`, dbMessage(error));
+  if (form.get("then") === "close") done("/invoices", `Invoice ${str(form, "invoice_number")} saved.`);
+  done(`/invoices/${id}`, "Invoice saved.");
 }
 
 export async function createCreditNote(form: FormData) {

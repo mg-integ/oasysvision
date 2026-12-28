@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Bulk, BulkBar, BulkDelete, Tick, TickAll } from "@/components/bulk";
 import { DeleteButton } from "@/components/delete-button";
 import { Flash } from "@/components/flash";
 import { SubmitButton } from "@/components/submit-button";
@@ -143,34 +144,57 @@ export default async function StorePayoutsPage({ searchParams }: PageProps<"/sto
       <div className="card">
         <CardHead title="Recent payouts" />
         {recent?.length ? (
-          <Table>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Store</th>
-                <th>Method</th>
-                <th>Reference</th>
-                <th className="num">Amount</th>
-                {canDelete && <th aria-label="Delete" />}
-              </tr>
-            </thead>
-            <tbody>
-              {recent.map((p) => (
-                <tr key={p.id}>
-                  <td>{date(p.paid_on)}</td>
-                  <td>{(p.stores as unknown as { name: string } | null)?.name}</td>
-                  <td>{label(p.method)}</td>
-                  <td>{p.reference}</td>
-                  <td className="num">{money(p.amount)}</td>
+          <Bulk
+            noun={["payout", "payouts"]}
+            items={recent.map((p) => ({
+              id: p.id,
+              name: `${(p.stores as unknown as { name: string } | null)?.name ?? "Store"}, ${money(p.amount)} on ${date(p.paid_on)}`,
+            }))}
+          >
+            {canDelete && (
+              <BulkBar>
+                <BulkDelete kind="payout" />
+              </BulkBar>
+            )}
+            <Table>
+              <thead>
+                <tr>
                   {canDelete && (
-                    <td className="act">
-                      <DeleteButton iconOnly kind="payout" id={p.id} name={`Payout of ${date(p.paid_on)}`} />
-                    </td>
+                    <th className="tick">
+                      <TickAll />
+                    </th>
                   )}
+                  <th>Date</th>
+                  <th>Store</th>
+                  <th>Method</th>
+                  <th>Reference</th>
+                  <th className="num">Amount</th>
+                  {canDelete && <th aria-label="Delete" />}
                 </tr>
-              ))}
-            </tbody>
-          </Table>
+              </thead>
+              <tbody>
+                {recent.map((p) => (
+                  <tr key={p.id}>
+                    {canDelete && (
+                      <td className="tick">
+                        <Tick id={p.id} />
+                      </td>
+                    )}
+                    <td>{date(p.paid_on)}</td>
+                    <td>{(p.stores as unknown as { name: string } | null)?.name}</td>
+                    <td>{label(p.method)}</td>
+                    <td>{p.reference}</td>
+                    <td className="num">{money(p.amount)}</td>
+                    {canDelete && (
+                      <td className="act">
+                        <DeleteButton iconOnly kind="payout" id={p.id} name={`Payout of ${date(p.paid_on)}`} />
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </Bulk>
         ) : (
           <Empty>No payouts yet.</Empty>
         )}

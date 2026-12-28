@@ -19,6 +19,7 @@ export function today(): string {
 export const STATUS_LABELS: Record<string, string> = {
   new: "New",
   submitted: "Submitted",
+  confirmed: "Confirmed",
   partially_shipped: "Partially shipped",
   shipped: "Shipped",
   closed: "Closed",

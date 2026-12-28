@@ -16,6 +16,7 @@ const GROUPS: { name?: string; items: Item[] }[] = [
       { href: "/brand-pos", text: "Brand POs", icon: "brandpo", also: ["/receive"] },
       { href: "/receivings", text: "Shipments", icon: "shipment" },
       { href: "/back-orders", text: "Back orders", icon: "backorder" },
+      { href: "/caps", text: "Ordering caps", icon: "cap" },
     ],
   },
   {
@@ -23,6 +24,7 @@ const GROUPS: { name?: string; items: Item[] }[] = [
     items: [
       { href: "/invoices", text: "Invoices", icon: "invoice" },
       { href: "/payments", text: "Customer payments", icon: "payment" },
+      { href: "/bills", text: "Upcoming bills", icon: "bill" },
       { href: "/store-payouts", text: "Store payouts", icon: "payout" },
       { href: "/profit", text: "Profit", icon: "profit" },
     ],

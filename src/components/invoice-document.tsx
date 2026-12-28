@@ -31,19 +31,13 @@ export type InvoiceDocLine = {
 export type Company = {
   company_name: string;
   address: string | null;
-  phone: string | null;
   email: string | null;
-  website: string | null;
   payment_instructions: string | null;
   logo_path: string;
 };
-export type BillTo = { company_name: string; billing_address: string | null; ship_to_address: string | null; ship_to_state: string };
+export type BillTo = { company_name: string; billing_address: string | null };
 
 export const isNonZero = (amount: string) => /[1-9]/.test(amount);
-
-/** The state on its own line, unless the address already ends with it ("Brooklyn, NY 11219"). */
-const stateLine = (address: string | null, state: string) =>
-  address && new RegExp(`\\b${state}\\b(\\s+\\d{5}(-\\d{4})?)?\\s*$`).test(address) ? null : state;
 
 /** The lines above the amount due, and what that amount is called. */
 export function invoiceSums(inv: InvoiceDoc, lines: InvoiceDocLine[]) {
@@ -52,6 +46,7 @@ export function invoiceSums(inv: InvoiceDoc, lines: InvoiceDocLine[]) {
     ["Subtotal", money(inv.subtotal)],
     ["Shipping", money(inv.shipping_amount)],
   ];
+  // No invoice is taxed now; this keeps older ones that were adding up.
   if (isNonZero(inv.tax_amount)) sums.push([`Sales tax ${pct(inv.tax_rate_pct)}`, money(inv.tax_amount)]);
   const credited = isNonZero(inv.credited);
   const paid = isNonZero(inv.paid);
@@ -83,7 +78,7 @@ export function InvoiceDocument({
         <div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img className="doc-logo" src={company?.logo_path ?? "/brand/oasys-vision-two-color.svg"} alt="Oasys Vision" />
-          <div className="note pre">{[company?.address, company?.phone, company?.email, company?.website].filter(Boolean).join("\n")}</div>
+          <div className="note pre">{[company?.address, company?.email].filter(Boolean).join("\n")}</div>
         </div>
         <div className="doc-no">
           <div className="n">Invoice</div>
@@ -95,11 +90,6 @@ export function InvoiceDocument({
           <div className="note">Bill to</div>
           <strong>{billTo.company_name}</strong>
           <div className="pre">{billTo.billing_address}</div>
-        </div>
-        <div>
-          <div className="note">Ship to</div>
-          <div className="pre">{billTo.ship_to_address}</div>
-          <div>{stateLine(billTo.ship_to_address, billTo.ship_to_state)}</div>
         </div>
         <div>
           <div className="note">Your PO number</div>

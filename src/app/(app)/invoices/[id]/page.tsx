@@ -13,8 +13,9 @@ import { createClient } from "@/lib/supabase/server";
 import { invoiceTitle, loadInvoice } from "@/lib/invoice-data";
 import { date, dateTime, label } from "@/lib/format";
 import { mailReady } from "@/lib/mailer";
-import { money } from "@/lib/money";
-import { createCreditNote, sendInvoice } from "../../order-actions";
+import { money, sumMoney } from "@/lib/money";
+import { createCreditNote, sendInvoice, updateInvoice } from "../../order-actions";
+import { InvoiceDates } from "./invoice-dates";
 
 export async function generateMetadata({ params }: PageProps<"/invoices/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -29,7 +30,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
   const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
   const [{ data: profit }, { data: credits }, { data: payments }, { data: emails }] = await Promise.all([
-    supabase.from("v_profit_lines").select("*").eq("invoice_id", id).order("entry_date"),
+    supabase.from("v_profit_lines").select("*").eq("invoice_id", id).order("entry_date").order("frame"),
     supabase
       .from("credit_notes")
       .select("id, credit_number, credit_date, reason, note, total::text")
@@ -41,6 +42,8 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
       .eq("invoice_id", id),
     supabase.from("invoice_emails").select("id, sent_to, error, created_at").eq("invoice_id", id).order("created_at", { ascending: false }),
   ]);
+
+  const total = (column: string) => sumMoney((profit ?? []).map((p) => p[column] as string));
 
   // Printing this page gives the customer's copy: everything internal is marked noprint.
   return (
@@ -60,11 +63,68 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
               after={inv.receiving_id ? `/receivings/${inv.receiving_id}` : "/invoices"}
             />
           )}
+          <Modal secondary icon="edit" trigger="Edit" title={`Edit invoice ${inv.invoice_number}`}>
+            <form action={updateInvoice} className="form">
+              <input type="hidden" name="invoice_id" value={id} />
+              <input type="hidden" name="invoice_number" value={inv.invoice_number} />
+              <div className="row">
+                <InvoiceDates invoiceDate={inv.invoice_date} dueDate={inv.due_date} />
+                <label>
+                  Shipping $
+                  <input name="shipping_amount" className="amt" inputMode="decimal" defaultValue={inv.shipping_amount} required />
+                </label>
+              </div>
+              <Table>
+                <thead>
+                  <tr>
+                    <th>Frame</th>
+                    <th className="num">Qty</th>
+                    <th>Price each $</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lines.map((l) => (
+                    <tr key={l.id}>
+                      <td>
+                        {l.description}
+                        {l.upc && <div className="note">{l.upc}</div>}
+                      </td>
+                      <td className="num">{l.quantity}</td>
+                      <td>
+                        <input type="hidden" name="line" value={l.id} />
+                        <input
+                          className="amt"
+                          name={`price_${l.id}`}
+                          inputMode="decimal"
+                          defaultValue={l.unit_price}
+                          aria-label={`Price of ${l.description}`}
+                          required
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+              <label>
+                Notes on the invoice
+                <input name="notes" defaultValue={data.notes ?? ""} />
+              </label>
+              <p className="note">Profit and the store&apos;s share follow the new prices.</p>
+              <div className="actions">
+                <SubmitButton name="then" value="close">
+                  Save and close
+                </SubmitButton>
+                <SubmitButton name="then" value="stay" className="secondary">
+                  Save
+                </SubmitButton>
+              </div>
+            </form>
+          </Modal>
           <Modal secondary trigger="Credit note" title="Issue a credit note">
             <div className="form">
               <p className="note">
                 Return, defect or unsold: the frames go back to the store, and the store&apos;s cost and payout are reversed. Price
-                correction: enter the amount off (before tax); a store paid a percent of profit shares in it.
+                correction: enter the amount off; a store paid a percent of profit shares in it.
               </p>
               <form action={createCreditNote} className="form">
                 <input type="hidden" name="invoice_id" value={id} />
@@ -148,10 +208,13 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
               </form>
             </Modal>
           )}
-          <a className="btn" href={`/print/invoices/${id}`} target="_blank">
+          <a className="btn secondary" href={`/print/invoices/${id}`}>
             <Icon name="download" />
             Print or save as PDF
           </a>
+          <Link className="btn" href="/invoices">
+            Save and close
+          </Link>
         </PageHead>
         <Flash searchParams={searchParams} />
       </div>
@@ -161,7 +224,9 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
       </div>
 
       <div className="card noprint">
-        <CardHead title="Cost and profit" note="Internal. Never on the customer's copy." />
+        <CardHead title="Cost and profit" note="Internal. Never on the customer's copy.">
+          <strong>Total profit {money(total("profit"))}</strong>
+        </CardHead>
         <Table>
           <thead>
             <tr>
@@ -204,6 +269,15 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
                 <td className="num">{money(p.partner_share)}</td>
               </tr>
             ))}
+            <tr className="total">
+              <td>Total</td>
+              <td className="num">{profit?.reduce((n, p) => n + p.quantity, 0)}</td>
+              {(["revenue", "store_cost", "profit", "store_payout", "oasys_share", "owner_share", "partner_share"] as const).map((k) => (
+                <td key={k} className="num">
+                  {money(total(k))}
+                </td>
+              ))}
+            </tr>
           </tbody>
         </Table>
       </div>

@@ -46,6 +46,18 @@ export async function emailInvoice(
   return { sentTo: refused.length ? `${sentTo} (${refused.join(", ")} was refused)` : sentTo };
 }
 
+/** Emails an invoice that was just issued to its customer. Null if automatic emails are off or can't be sent yet. */
+export async function emailNewInvoice(id: string) {
+  if (!mailReady()) return null;
+  const supabase = await createClient();
+  const [{ data: company }, { data: inv }] = await Promise.all([
+    supabase.from("company_settings").select("auto_email_invoices").maybeSingle(),
+    supabase.from("customer_invoices").select("customers(email)").eq("id", id).single(),
+  ]);
+  if (!company?.auto_email_invoices) return null;
+  return emailInvoice(id, (inv?.customers as unknown as { email: string | null } | null)?.email);
+}
+
 async function record(invoiceId: string, sentTo: string, error: string | null) {
   const supabase = await createClient();
   const { error: failed } = await supabase.from("invoice_emails").insert({ invoice_id: invoiceId, sent_to: sentTo, error });
