@@ -67,3 +67,9 @@ The owner asked to edit issued invoices. This replaces the older rule that only 
 - A price can't change once the line has a credit note, or once the store was paid an amount that would change.
 - The total can't go below what the customer has already paid or been credited.
 - The sales tax tables and columns stay in the database, unused, so older invoices still add up.
+
+## Discounts per store and brand (28 December 2026)
+
+- The discount we get and the one the customer gets are set in one table on each store's page and each brand's page.
+- A discount changed on a brand PO is also saved as that store's discount for that brand, for the POs made after it.
+  POs already made, and invoices, are not repriced. Profit changed on a PO stays on that PO.

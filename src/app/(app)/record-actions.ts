@@ -5,7 +5,7 @@
 
 import { requireInternal } from "@/lib/auth";
 import { back, dbMessage, done, local, str } from "@/lib/actions";
-import { parseAmount } from "@/lib/money";
+import { parseAmount, parseDiscount } from "@/lib/money";
 import { NOUNS, type ListKind } from "@/lib/records";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
@@ -59,10 +59,15 @@ export async function addBrandAccount(form: FormData) {
   await requireInternal();
   const supabase = await createClient();
   const back_ = path(form, "/stores");
+  const brandDisc = parseDiscount(form.get("brand_discount_pct"));
+  const custDisc = parseDiscount(form.get("customer_discount_pct"));
+  if (brandDisc === null || custDisc === null) back(back_, "Enter each discount as a number from 0 to 99.99.");
   const { error } = await supabase.from("store_brand_accounts").insert({
     store_id: str(form, "store_id"),
     brand_id: str(form, "brand_id"),
     account_number: str(form, "account_number"),
+    brand_discount_pct: brandDisc,
+    customer_discount_pct: custDisc,
     notes: str(form, "notes"),
   });
   if (error) back(back_, dbMessage(error));
