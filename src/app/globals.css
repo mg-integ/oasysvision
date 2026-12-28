@@ -116,7 +116,7 @@ a.stat:hover .k { color: var(--blue); }
 /* ---------- Tables ---------- */
 .table-wrap { overflow-x: auto; }
 .card .table-wrap { margin-inline: calc(var(--pad) * -1); border-top: 1px solid var(--line); }
-.card > .table-wrap:first-child, .card > form:first-child > .table-wrap:first-child { margin-top: calc(var(--pad) * -1); border-top: 0; border-radius: var(--radius) var(--radius) 0 0; }
+.card > .table-wrap:first-child, .card > form:first-child > .table-wrap:first-child, .card > form:first-child > input[type="hidden"] + .table-wrap { margin-top: calc(var(--pad) * -1); border-top: 0; border-radius: var(--radius) var(--radius) 0 0; }
 .card > .table-wrap:last-child { margin-bottom: calc(var(--pad) * -1); border-radius: 0 0 var(--radius) var(--radius); }
 .card > .table-wrap:only-child { border-radius: var(--radius); }
 .card > .table-wrap:last-child tr:last-child td { border-bottom: 0; }

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { ActiveButton } from "@/components/active-button";
+import { CapsTable } from "@/components/caps-table";
 import { DeleteButton } from "@/components/delete-button";
 import { Flash } from "@/components/flash";
 import { payoutText, TermDates } from "@/components/terms";
@@ -7,6 +8,7 @@ import { Modal } from "@/components/modal";
 import { SubmitButton } from "@/components/submit-button";
 import { Badge, CardHead, Empty, PageHead, Stat, todayISO } from "@/components/ui";
 import { isAdmin, requireInternal } from "@/lib/auth";
+import { capPeriod, capUsage } from "@/lib/caps-data";
 import { createClient } from "@/lib/supabase/server";
 import { date, label } from "@/lib/format";
 import { money, pct } from "@/lib/money";
@@ -44,6 +46,7 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
   );
   if (!store) notFound();
   const today = todayISO();
+  const [{ period, name }, caps] = await Promise.all([capPeriod(supabase, today), capUsage(supabase, today, { store_id: id })]);
   const current = (payouts ?? []).find((t) => t.starts_on <= today && (!t.ends_on || t.ends_on >= today)) ?? null;
   // Column names seen in this store's uploaded customer POs.
   const knownHeaders = [...new Set((recent ?? []).flatMap((r) => (r.source_headers as string[] | null) ?? []))];
@@ -120,6 +123,13 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
           </details>
         )}
       </div>
+
+      {caps.length > 0 && (
+        <div className="card">
+          <CardHead title="Ordering caps" note={`Pieces per ${period} we may order through ${store.name}, per brand.`} />
+          <CapsTable rows={caps} by="store" only here={here} name={name} />
+        </div>
+      )}
 
       <CardHead
         title={`Brands through ${store.name}`}
