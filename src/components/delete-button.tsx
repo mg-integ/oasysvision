@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { setActive } from "@/app/(app)/record-actions";
 import { deleteRecord, previewDelete } from "@/app/(app)/delete-actions";
 import { blockerText, effectText, removeText, type DeleteKind, type DeletePreview } from "@/lib/delete";
 import { isRecordKind, recordEffect, recordRemoves, usedByHref, usedByText, type RecordKind, type RecordPreview } from "@/lib/records";
+import { useHere } from "@/lib/use-here";
 import { Icon } from "./icons";
 import { SubmitButton } from "./submit-button";
 
@@ -28,11 +28,7 @@ export function DeleteButton({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const pathname = usePathname();
-  const params = new URLSearchParams(useSearchParams());
-  params.delete("ok");
-  params.delete("error");
-  const here = params.size ? `${pathname}?${params}` : pathname;
+  const here = useHere();
   const [preview, setPreview] = useState<DeletePreview | RecordPreview | { error: string } | null>(null);
 
   async function open() {
