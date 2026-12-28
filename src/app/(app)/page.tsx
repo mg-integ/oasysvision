@@ -5,7 +5,7 @@ import { Badge, CardHead, Empty, PageHead, Stat, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import type { BillSummary } from "@/lib/bills";
 import { date } from "@/lib/format";
-import { money } from "@/lib/money";
+import { money, sumMoney } from "@/lib/money";
 
 export const metadata = { title: "Overview" };
 
@@ -18,18 +18,6 @@ type RecentOrder = {
   customer_po_lines: { quantity: number }[];
   brand_pos: { id: string; our_po_number: string; status: string }[];
 };
-
-/** Adds decimal strings exactly, in cents, without floating point. */
-function sum(xs: string[]): string {
-  const cents = xs.reduce((acc, x) => {
-    const [w, f = ""] = x.replace("-", "").split(".");
-    const c = BigInt(w || "0") * BigInt(100) + BigInt((f + "00").slice(0, 2));
-    return acc + (x.startsWith("-") ? -c : c);
-  }, BigInt(0));
-  const neg = cents < BigInt(0);
-  const abs = neg ? -cents : cents;
-  return `${neg ? "-" : ""}${abs / BigInt(100)}.${(abs % BigInt(100)).toString().padStart(2, "0")}`;
-}
 
 /** The last six calendar months, oldest first, as date ranges. */
 function lastMonths() {
@@ -83,12 +71,12 @@ export default async function Overview() {
   });
   const m = (summaries[5].data as Summary[] | null)?.[0];
   const owedToUs = ((aging ?? []) as { customer: string; balance: string }[]).filter((a) => a.customer === "Total").map((a) => a.balance);
-  const dueNow = sum((balances ?? []).map((b) => b.due_now));
-  const waiting = sum((balances ?? []).map((b) => b.not_yet_due));
+  const dueNow = sumMoney((balances ?? []).map((b) => b.due_now));
+  const waiting = sumMoney((balances ?? []).map((b) => b.not_yet_due));
   const bo = (backOrders ?? []).reduce((s, r) => s + r.qty_open, 0);
   const bills = ((billRows ?? []) as BillSummary[]).filter((b) => b.brand === "Total");
   const billsIn = (...buckets: string[]) => bills.filter((b) => buckets.includes(b.bucket));
-  const overdueBills = sum(billsIn("overdue").map((b) => b.balance));
+  const overdueBills = sumMoney(billsIn("overdue").map((b) => b.balance));
   const recent = (recentRaw ?? []) as unknown as RecentOrder[];
 
   const queue = [
@@ -111,14 +99,14 @@ export default async function Overview() {
           s={`Owner ${money(m?.owner_total ?? "0")} · Partner ${money(m?.partner_total ?? "0")}`}
           href="/profit"
         />
-        <Stat k="Owed to us" v={money(sum(owedToUs))} s="Unpaid customer invoices" href="/invoices" />
+        <Stat k="Owed to us" v={money(sumMoney(owedToUs))} s="Unpaid customer invoices" href="/invoices" />
         <Stat
           k="Bills due in 30 days"
-          v={money(sum(billsIn("overdue", "week", "month").map((b) => b.balance)))}
+          v={money(sumMoney(billsIn("overdue", "week", "month").map((b) => b.balance)))}
           s={overdueBills === "0.00" ? "Brand invoices, by their terms" : `${money(overdueBills)} past due`}
           href="/bills"
         />
-        <Stat k="Owed to stores" v={money(sum([dueNow, waiting]))} s={`${money(dueNow)} due now`} href="/store-payouts" />
+        <Stat k="Owed to stores" v={money(sumMoney([dueNow, waiting]))} s={`${money(dueNow)} due now`} href="/store-payouts" />
       </div>
 
       <div className="split even">

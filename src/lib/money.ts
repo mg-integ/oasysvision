@@ -48,3 +48,15 @@ export function parseAmount(input: FormDataEntryValue | null): string | null {
   if (s === "") return null;
   return /^-?\d+(\.\d+)?$/.test(s) ? s : null;
 }
+
+/** Adds decimal strings exactly, in cents, without floating point. */
+export function sumMoney(xs: string[]): string {
+  const cents = xs.reduce((acc, x) => {
+    const [w, f = ""] = x.replace("-", "").split(".");
+    const c = BigInt(w || "0") * BigInt(100) + BigInt((f + "00").slice(0, 2));
+    return acc + (x.startsWith("-") ? -c : c);
+  }, BigInt(0));
+  const neg = cents < BigInt(0);
+  const abs = neg ? -cents : cents;
+  return `${neg ? "-" : ""}${abs / BigInt(100)}.${(abs % BigInt(100)).toString().padStart(2, "0")}`;
+}

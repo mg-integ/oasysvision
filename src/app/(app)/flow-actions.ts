@@ -140,8 +140,10 @@ export async function submitBrandPo(form: FormData) {
   await requireInternal();
   const supabase = await createClient();
   const id = str(form, "brand_po_id")!;
-  const { error } = await supabase.rpc("ov_submit_brand_po", { p_brand_po_id: id, p_submitted_on: str(form, "submitted_on") });
-  if (error) back(`/brand-pos/${id}`, dbMessage(error));
+  const on = str(form, "submitted_on");
+  const { error } = await supabase.rpc("ov_submit_brand_po", { p_brand_po_id: id, p_submitted_on: on });
+  // The date decides which period's cap applies, so the page shows the cap for the date that was refused.
+  if (error) back(`/brand-pos/${id}${on ? `?on=${on}` : ""}`, dbMessage(error));
   done(`/brand-pos/${id}`, "Marked submitted. When the brand confirms, mark each line's status.");
 }
 

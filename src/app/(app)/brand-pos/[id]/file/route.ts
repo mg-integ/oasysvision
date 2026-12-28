@@ -2,6 +2,9 @@
 // named with our PO number.
 
 import { requireInternal } from "@/lib/auth";
+import { back } from "@/lib/actions";
+import type { PoCap } from "@/lib/caps";
+import { today } from "@/lib/format";
 import { applyColumnRules, writeTable, type ColumnRule } from "@/lib/sheets";
 import { createClient } from "@/lib/supabase/server";
 
@@ -15,6 +18,11 @@ export async function GET(_req: Request, { params }: RouteContext<"/brand-pos/[i
     .eq("id", id)
     .single();
   if (!bpo) return new Response("Not found", { status: 404 });
+  // Held while it is over the store's ordering cap, so it can't be sent by mistake.
+  const { data: caps, error: capError } = await supabase.rpc("ov_brand_po_caps", { p_ids: [id], p_on: today() });
+  if (capError) return new Response("The ordering cap could not be checked. Try again.", { status: 500 });
+  const cap = (caps as PoCap[])[0];
+  if (cap?.over_by > 0 && !cap.override_note) back(`/brand-pos/${id}`, "This PO is over the ordering cap. Allow it over the cap to get the file.");
   const { data: lines } = await supabase
     .from("brand_po_lines")
     .select("customer_po_lines(source_row, created_at)")
