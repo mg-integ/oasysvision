@@ -57,3 +57,9 @@ invoices and payments could only be corrected.
 - A customer payment or store payout stops the delete; it has to be deleted first, on its own.
 - Deleting a brand PO keeps the customer PO's frames; the brand PO can be created again from the customer PO.
 - Only the owner and partner can delete. Numbers are not reused, and deleted rows stay in the audit history.
+
+## Discounts per store and brand (28 December 2026)
+
+- The discount we get and the one the customer gets are set in one table on each store's page and each brand's page.
+- A discount changed on a brand PO is also saved as that store's discount for that brand, for the POs made after it.
+  POs already made, and invoices, are not repriced. Profit changed on a PO stays on that PO.
