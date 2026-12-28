@@ -1,6 +1,6 @@
 import "server-only";
 import path from "node:path";
-import { Document, Image, Page, renderToBuffer, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { Document, Image, Link, Page, renderToBuffer, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { invoiceSums, isNonZero, type BillTo, type Company, type InvoiceDoc, type InvoiceDocLine } from "@/components/invoice-document";
 import { date } from "./format";
 import { money } from "./money";
@@ -99,8 +99,8 @@ function InvoicePdf({ inv, lines, company, billTo, notes, payUrl }: Props) {
         {notes && <Text style={s.block}>{notes}</Text>}
         {owed && payUrl && (
           <View style={s.block} wrap={false}>
-            <Text style={s.muted}>Pay online</Text>
-            <Text>{payUrl}</Text>
+            <Text style={s.muted}>Pay online by bank account (no fee) or credit card (card fee may apply)</Text>
+            <Link src={payUrl}>{payUrl}</Link>
           </View>
         )}
         {owed && company?.payment_instructions && (

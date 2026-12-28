@@ -44,6 +44,7 @@ export default async function Overview() {
     { data: balances },
     { count: toSend },
     { count: toReceive },
+    { count: inTriage },
     { data: backOrders },
     { count: toInvoice },
     { count: late },
@@ -55,6 +56,7 @@ export default async function Overview() {
     supabase.from("v_store_balances").select("due_now, not_yet_due"),
     supabase.from("brand_pos").select("id", { count: "exact", head: true }).eq("status", "new"),
     supabase.from("brand_pos").select("id", { count: "exact", head: true }).in("status", ["submitted", "confirmed", "partially_shipped"]),
+    supabase.from("v_triage_lines").select("id", { count: "exact", head: true }).eq("status", "open"),
     supabase.from("v_back_orders").select("qty_open"),
     supabase.from("v_receivings").select("id", { count: "exact", head: true }).is("invoice_id", null),
     supabase.from("v_invoices").select("id", { count: "exact", head: true }).neq("aging_bucket", "paid").gt("days_overdue", 0),
@@ -82,6 +84,7 @@ export default async function Overview() {
   const queue = [
     { n: toSend ?? 0, text: "Brand POs to send", href: "/brand-pos?status=new" },
     { n: toReceive ?? 0, text: "Brand POs to receive", href: "/receive" },
+    { n: inTriage ?? 0, text: "Items in triage", href: "/triage" },
     { n: toInvoice ?? 0, text: "Shipments to invoice", href: "/invoices" },
     { n: late ?? 0, text: "Invoices past due", href: "/invoices" },
     { n: billsIn("overdue", "week").reduce((s, b) => s + b.parts, 0), text: "Brand bills due within 7 days", href: "/bills" },
@@ -186,7 +189,8 @@ export default async function Overview() {
             Download each brand PO&apos;s file, send it, and mark it submitted. Mark what the brand says is
             backordered or discontinued, then mark the PO confirmed: every other line becomes in stock.
           </li>
-          <li>Upload the brand&apos;s invoice, then scan or check off what arrived. Those frames are marked shipped.</li>
+          <li>Upload the brand&apos;s invoice, then scan or check off what arrived. Those frames are marked shipped.
+            Anything not on the PO goes to Triage, where you choose who to bill.</li>
           <li>Invoice each shipment: brand price less the customer&apos;s discount, plus our profit. 30-day terms.</li>
           <li>Record the customer&apos;s payment; the profit is split with the store.</li>
         </ol>

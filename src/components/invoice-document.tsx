@@ -2,7 +2,7 @@ import { date } from "@/lib/format";
 import { money, pct } from "@/lib/money";
 import { Table } from "./ui";
 
-// The customer's copy. It never shows cost, profit, store names or payouts.
+// The customer's copy. It never shows cost, profit, store names or payouts, and lines carry only the unit price.
 
 export type InvoiceDoc = {
   invoice_number: string;
@@ -26,7 +26,6 @@ export type InvoiceDocLine = {
   upc: string | null;
   quantity: number;
   unit_price: string;
-  line_subtotal: string;
 };
 export type Company = {
   company_name: string;
@@ -63,12 +62,15 @@ export function InvoiceDocument({
   company,
   billTo,
   notes,
+  payUrl,
 }: {
   inv: InvoiceDoc;
   lines: InvoiceDocLine[];
   company: Company | null;
   billTo: BillTo;
   notes?: string | null;
+  /** The customer's online payment page. Shown while money is owed. */
+  payUrl?: string | null;
 }) {
   const { sums, due } = invoiceSums(inv, lines);
   const owed = isNonZero(inv.balance);
@@ -110,7 +112,6 @@ export function InvoiceDocument({
             <th>UPC</th>
             <th className="num">Qty</th>
             <th className="num">Unit price</th>
-            <th className="num">Amount</th>
           </tr>
         </thead>
         <tbody>
@@ -121,7 +122,6 @@ export function InvoiceDocument({
               <td className="code">{l.upc}</td>
               <td className="num">{l.quantity}</td>
               <td className="num">{money(l.unit_price)}</td>
-              <td className="num">{money(l.line_subtotal)}</td>
             </tr>
           ))}
         </tbody>
@@ -139,6 +139,14 @@ export function InvoiceDocument({
         </div>
       </dl>
       {notes && <p className="doc-notes pre">{notes}</p>}
+      {owed && payUrl && (
+        <div className="doc-foot">
+          <div className="note">Pay online by bank account (no fee) or credit card (card fee may apply)</div>
+          <a className="pay-link" href={payUrl}>
+            {payUrl}
+          </a>
+        </div>
+      )}
       {owed && company?.payment_instructions && (
         <div className="doc-foot">
           <div className="note">Payment instructions</div>

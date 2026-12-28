@@ -24,6 +24,9 @@ Stack: Next.js (App Router, TypeScript) on Vercel, Supabase Postgres for data an
    for. Marking a bill paid records that the brand was paid; it doesn't change what we owe the store.
    The invoice number is needed only when no invoice file is uploaded. Until a shipment is invoiced, the owner or
    partner can tick received items (on the brand PO or the shipment) and move them back to not received.
+   Anything scanned or invoiced that **isn't on the PO** goes to a Triage PO (OV-TR-…). On **Triage** each item gets
+   a name, a label and the customer to bill; billing it makes the customer PO, brand PO and shipment behind the
+   scenes, so it lands in To invoice. An invoice for no PO at all is received the same way ("Not for any PO").
 5. **Invoice each shipment** (30-day terms). It is emailed to the customer as a PDF and shows **Emailed to customer**
    (see "Emailing invoices"). Then record the payment; the profit is split with the store.
 
@@ -36,6 +39,24 @@ checked against ours and differences are flagged.
 
 `supabase/sample-upgrade.sql` brings a database seeded before this flow up to its sample setup without removing
 anything.
+
+## Online payments (Stripe)
+
+Every invoice has a private pay link (`/pay/<token>`, no login) printed on the customer's copy. The customer pays the
+whole balance by bank account (ACH, no fee) or credit card, with the card fee added to the total and shown before they
+pay. A payment is recorded when Stripe confirms the money: at once for a card, after a few days for ACH.
+
+- **Card fee**: the lowest of what Stripe charges us, 3% (Visa's limit) and the limits of our state and the ship-to state.
+  Credit cards only. It is saved as the payment's card surcharge and is never profit. Rates and state limits are in
+  **Settings**; they are not legal advice, so check them before turning this on.
+- **Cards that can't carry the fee** (debit, prepaid, states that ban it) are refused unless Settings says to take them.
+- **Disputes and refunds** made in Stripe are flagged on **Customer payments**; the recorded payment is left for a person.
+
+Set up: add `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` (see
+`.env.example`) to Vercel and redeploy. In Stripe, turn on ACH Direct Debit and cards, and add a webhook to
+`https://<the app>/api/stripe/webhook` for `payment_intent.processing`, `.requires_action`, `.succeeded`,
+`.payment_failed`, `.canceled`, `charge.dispute.created` and `charge.refunded`. Then turn it on in **Settings**.
+Start with Stripe's test keys. The card fee uses a Stripe preview feature (`amount_details.surcharge`).
 
 ## How the money works (older typed-in flow, still available)
 
@@ -62,7 +83,7 @@ Stage 1 assumptions to confirm before go-live are listed in the pull request and
 2. Apply the database: `npx supabase link --project-ref <ref>` then `npx supabase db push`.
    For sample data, run `supabase/seed.sql` in the SQL editor (or `npx supabase db reset` locally).
 3. Copy `.env.example` to `.env.local` and fill in the project URL and publishable (anon) key. Set the same two
-   variables in Vercel. The mailbox settings are optional; never commit real keys.
+   variables in Vercel. Online payments and the mailbox need a few more (above and below); never commit real keys.
 4. `npm install`, then `npm run dev`.
 5. Create the first login in **Authentication → Users**, then give it the owner role in the SQL editor:
    `update public.profiles set role = 'owner' where email = 'you@example.com';`

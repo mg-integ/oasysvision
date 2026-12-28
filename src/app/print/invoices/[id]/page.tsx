@@ -35,7 +35,7 @@ async function PrintInvoiceBody({ params }: PageProps<"/print/invoices/[id]">) {
             Save and close
           </Link>
         </div>
-        <InvoiceDocument inv={data.inv} lines={data.lines} company={data.company} billTo={data.billTo} notes={data.notes} />
+        <InvoiceDocument inv={data.inv} lines={data.lines} company={data.company} billTo={data.billTo} notes={data.notes} payUrl={data.payUrl} />
       </div>
     </div>
   );

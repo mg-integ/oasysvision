@@ -97,7 +97,14 @@ export default async function ReceivePage({ searchParams }: PageProps<"/receive"
       </div>
 
       <div className="card">
-        <CardHead title={docId ? "Which open PO is it for?" : "Open brand POs"} />
+        <CardHead
+          title={docId ? "Which open PO is it for?" : "Open brand POs"}
+          note="Items on the invoice that aren't on the PO go to Triage while you receive it."
+        >
+          <Link className="btn secondary small" href={`/receive/no-po${docId ? `?doc=${docId}` : ""}`}>
+            Not for any PO
+          </Link>
+        </CardHead>
         {ranked.length === 0 ? (
           <Empty>No open brand POs.</Empty>
         ) : (

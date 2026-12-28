@@ -19,11 +19,11 @@ export async function emailInvoice(
     try {
       const data = await loadInvoice(id);
       if (!data) return { error: "Invoice not found." };
-      const { inv, company } = data;
+      const { inv, company, payUrl } = data;
       const info = await sendMail({
         fromName: company?.company_name ?? "Oasys Vision",
         to: parsed.to,
-        ...invoiceEmail(inv, company, message),
+        ...invoiceEmail(inv, company, message, payUrl),
         attachments: [
           { filename: `Invoice ${inv.invoice_number}.pdf`, content: await renderInvoicePdf(data), contentType: "application/pdf" },
         ],
