@@ -134,3 +134,11 @@ test("reads an order confirmation with '1 EA' quantities, wrapped descriptions a
   ];
   assert.deepEqual(matchItems(lines, inv.items), { c: 1, a: 0, b: 2 });
 });
+
+test("a file with an inactive brand is refused and says so, apart from brands that aren't set up", () => {
+  const table = { headers: ["UPC", "QTY", "BRAND"], rows: [{ UPC: "1", QTY: "2", BRAND: "RAY BAN" }, { UPC: "2", QTY: "1", BRAND: "Nope" }] };
+  const { errors } = buildLines(table, { upc: "UPC", quantity: "QTY", brand: "BRAND" }, [{ id: "b", name: "Ray-Ban", active: false }], null);
+  assert.equal(errors.length, 2);
+  assert.match(errors[0], /aren't set up yet: Nope/);
+  assert.match(errors[1], /marked inactive: Ray-Ban/);
+});

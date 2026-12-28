@@ -1,16 +1,34 @@
 "use server";
 
-// Reference data: stores, brands, frames, customers, dated terms and settings.
+// Reference data: stores, manufacturers, brands, frames, customers, dated terms and settings.
 // Row-level security in the database decides who may write each table.
 
 import { requireInternal } from "@/lib/auth";
-import { back, dbMessage, done, str } from "@/lib/actions";
+import { back, dbMessage, done, local, str } from "@/lib/actions";
 import { parseAmount } from "@/lib/money";
+import { NOUNS, type ListKind } from "@/lib/records";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 
 function path(form: FormData, fallback: string) {
   return str(form, "back") ?? fallback;
+}
+
+// ---- Any list -------------------------------------------------------------
+/** Marks the ticked records active or inactive. */
+export async function setActive(form: FormData) {
+  await requireInternal();
+  const supabase = await createClient();
+  const here = local(str(form, "here"));
+  const kind = str(form, "kind") as ListKind;
+  const active = str(form, "active") === "true";
+  const ids = form.getAll("id").map(String);
+  if (!Object.hasOwn(NOUNS, kind) || !ids.length) back(here, "Tick at least one to change.");
+  const { data, error } = await supabase.rpc("ov_set_active", { p_kind: kind, p_ids: ids, p_active: active });
+  if (error) back(here, dbMessage(error));
+  if (!data) back(here, "Nothing was changed. It may have been deleted, or you don't have permission.");
+  const [one, many] = NOUNS[kind];
+  done(here, `${data} ${data === 1 ? one : many} marked ${active ? "active" : "inactive"}.`);
 }
 
 // ---- Stores ---------------------------------------------------------------
@@ -25,7 +43,6 @@ export async function saveStore(form: FormData) {
     phone: str(form, "phone"),
     address: str(form, "address"),
     notes: str(form, "notes"),
-    active: form.get("active") !== null || !id,
   };
   if (!row.name) back(path(form, "/stores"), "Store name is required.");
   if (id) {
@@ -110,6 +127,43 @@ export async function endTerms(form: FormData) {
   done(back_, "End date saved.");
 }
 
+// ---- Manufacturers ---------------------------------------------------------
+export async function saveManufacturer(form: FormData) {
+  await requireInternal();
+  const supabase = await createClient();
+  const id = str(form, "id");
+  const row = {
+    name: str(form, "name"),
+    contact_name: str(form, "contact_name"),
+    email: str(form, "email"),
+    phone: str(form, "phone"),
+    notes: str(form, "notes"),
+  };
+  const here = id ? `/manufacturers/${id}` : "/manufacturers";
+  if (!row.name) back(here, "Manufacturer name is required.");
+  const { error } = id
+    ? await supabase.from("manufacturers").update(row).eq("id", id)
+    : await supabase.from("manufacturers").insert(row);
+  if (error) back(here, dbMessage(error));
+  done(here, id ? "Manufacturer saved." : `${row.name} added. Set it on its brands under Brands and frames.`);
+}
+
+/** Sets the manufacturer of the ticked brands. */
+export async function setBrandManufacturer(form: FormData) {
+  await requireInternal();
+  const supabase = await createClient();
+  const here = local(str(form, "here"));
+  const choice = str(form, "manufacturer_id");
+  const ids = form.getAll("id").map(String);
+  if (!choice || !ids.length) back(here, "Tick the brands and choose a manufacturer.");
+  const { data, error } = await supabase.rpc("ov_set_brand_manufacturer", {
+    p_ids: ids,
+    p_manufacturer_id: choice === "none" ? null : choice,
+  });
+  if (error) back(here, dbMessage(error));
+  done(here, `Manufacturer ${choice === "none" ? "removed from" : "set on"} ${data} ${data === 1 ? "brand" : "brands"}.`);
+}
+
 // ---- Brands, frames, discount rules ----------------------------------------
 export async function saveBrand(form: FormData) {
   await requireInternal();
@@ -120,6 +174,7 @@ export async function saveBrand(form: FormData) {
     payment_terms: str(form, "payment_terms"),
     minimums: str(form, "minimums"),
     return_policy: str(form, "return_policy"),
+    manufacturer_id: str(form, "manufacturer_id"),
     notes: str(form, "notes"),
   };
   if (!row.name) back(path(form, "/brands"), "Brand name is required.");

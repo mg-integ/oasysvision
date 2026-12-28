@@ -12,6 +12,11 @@ export function done(path: string, message: string): never {
   back(path, message, "ok");
 }
 
+/** A path inside the app, never another site. */
+export function local(path: string | null): string {
+  return path && /^\/(?![/\\])/.test(path) ? path : "/";
+}
+
 export function str(form: FormData, name: string): string | null {
   const v = form.get(name);
   if (v === null) return null;

@@ -72,12 +72,13 @@ export type ImportLine = {
 export function buildLines(
   table: Table,
   cols: ImportColumns,
-  brands: { id: string; name: string }[],
+  brands: { id: string; name: string; active?: boolean }[],
   fixedBrandId: string | null,
 ): { lines: ImportLine[]; errors: string[] } {
   const errors: string[] = [];
   const unknownBrands = new Set<string>();
-  const byName = new Map(brands.map((b) => [norm(b.name), b.id]));
+  const inactiveBrands = new Set<string>();
+  const byName = new Map(brands.map((b) => [norm(b.name), b]));
   const lines: ImportLine[] = [];
   if (!cols.quantity) errors.push("Choose the quantity column.");
   if (!cols.upc && !cols.model) errors.push("Choose the UPC or the model column.");
@@ -96,7 +97,12 @@ export function buildLines(
     let brandId = fixedBrandId;
     if (cols.brand) {
       const name = r[cols.brand] ?? "";
-      brandId = byName.get(norm(name)) ?? null;
+      const brand = byName.get(norm(name));
+      if (brand?.active === false) {
+        inactiveBrands.add(brand.name);
+        return;
+      }
+      brandId = brand?.id ?? null;
       if (!brandId) {
         if (name) unknownBrands.add(name);
         else errors.push(`Row ${i + 2} has no brand.`);
@@ -114,6 +120,9 @@ export function buildLines(
       row: r,
     });
   });
+  if (inactiveBrands.size) {
+    errors.unshift(`These brands are marked inactive: ${[...inactiveBrands].join(", ")}. Mark them active under Brands and frames, then upload again.`);
+  }
   if (unknownBrands.size) {
     errors.unshift(
       `These brands aren't set up yet: ${[...unknownBrands].join(", ")}. Add them under Brands (same name), then upload again.`,

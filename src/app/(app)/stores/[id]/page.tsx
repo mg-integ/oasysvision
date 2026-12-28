@@ -1,9 +1,12 @@
 import { notFound } from "next/navigation";
+import { ActiveButton } from "@/components/active-button";
+import { DeleteButton } from "@/components/delete-button";
 import { Flash } from "@/components/flash";
 import { payoutText, TermDates } from "@/components/terms";
 import { Modal } from "@/components/modal";
 import { SubmitButton } from "@/components/submit-button";
 import { Badge, CardHead, Empty, PageHead, Stat, todayISO } from "@/components/ui";
+import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { date, label } from "@/lib/format";
 import { money, pct } from "@/lib/money";
@@ -14,6 +17,7 @@ import { ColumnRules } from "./column-rules";
 export default async function StorePage({ params, searchParams }: PageProps<"/stores/[id]">) {
   const { id } = await params;
   const here = `/stores/${id}`;
+  const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
   const [{ data: store }, { data: accounts }, { data: brands }, { data: payouts }, { data: recent }, { data: balance }] = await Promise.all(
     [
@@ -22,7 +26,7 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
         .from("store_brand_accounts")
         .select("id, account_number, notes, brand_discount_pct::text, customer_discount_pct::text, po_columns, po_file_type, brands(name)")
         .eq("store_id", id),
-      supabase.from("brands").select("id, name").order("name"),
+      supabase.from("brands").select("id, name").eq("active", true).order("name"),
       supabase
         .from("store_payout_terms")
         .select("id, method, rate_pct::text, flat_amount::text, starts_on, ends_on, note")
@@ -50,7 +54,10 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
         back={{ href: "/stores", label: "Stores" }}
         title={store.name}
         status={!store.active && <Badge value="warn" text="Inactive" />}
-      />
+      >
+        <ActiveButton kind="store" id={id} active={store.active} here={here} />
+        {canDelete && <DeleteButton kind="store" id={id} name={`Store ${store.name}`} after="/stores" />}
+      </PageHead>
       <Flash searchParams={searchParams} />
       <div className="stats">
         <Stat k="Due now" v={money(balance?.due_now ?? "0")} href={`/store-payouts?store=${id}`} />
@@ -238,9 +245,6 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
           <label>
             Notes
             <textarea name="notes" defaultValue={store.notes ?? ""} />
-          </label>
-          <label className="check">
-            <input type="checkbox" name="active" defaultChecked={store.active} /> Active
           </label>
           <div>
             <SubmitButton>Save details</SubmitButton>

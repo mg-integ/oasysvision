@@ -3,6 +3,7 @@
 // Check off what arrived: scan a UPC or brand code, tick lines by hand, or select all. Each line can be tied to a
 // line of the brand invoice, which fills in its quantity and prices; the app remembers the brand's codes.
 
+import { SubmitButton } from "@/components/submit-button";
 import { Table } from "@/components/ui";
 import { useMemo, useRef, useState } from "react";
 import { codeKey } from "@/lib/codes";
@@ -108,11 +109,16 @@ export function ReceiveTable({ lines, items }: { lines: ReceiveLine[]; items: Re
             placeholder="Scan here"
           />
         </label>
-        <div>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() =>
+      </div>
+      <div className="bulk">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={allChecked}
+            ref={(el) => {
+              if (el) el.indeterminate = !allChecked && lines.some((l) => rows[l.id].checked);
+            }}
+            onChange={() =>
               setRows((rs) =>
                 Object.fromEntries(
                   lines.map((l) => [
@@ -124,15 +130,15 @@ export function ReceiveTable({ lines, items }: { lines: ReceiveLine[]; items: Re
                 ),
               )
             }
-          >
-            {allChecked ? "Clear all" : "Select all"}
-          </button>
-        </div>
+          />
+          Select all
+        </label>
+        <span className="note" role="status">
+          {scanMsg && `${scanMsg} `}
+          {count} frame{count === 1 ? "" : "s"} checked off.
+        </span>
+        <SubmitButton>Mark checked items shipped</SubmitButton>
       </div>
-      <p className="note" role="status" style={{ marginBottom: 14 }}>
-        {scanMsg && `${scanMsg} `}
-        {count} frame{count === 1 ? "" : "s"} checked off.
-      </p>
 
       <Table>
         <thead>

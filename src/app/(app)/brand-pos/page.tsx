@@ -4,6 +4,7 @@ import { Badge, Empty, PageHead, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 import { money } from "@/lib/money";
+import { brandPoTotal } from "@/lib/po-totals";
 
 export const metadata = { title: "Brand POs" };
 
@@ -72,7 +73,7 @@ export default async function BrandPosPage({ searchParams }: PageProps<"/brand-p
                     <Badge value={b.status} />
                   </td>
                   <td className="num">
-                    {b.qty_received} of {b.qty_ordered}
+                    {b.qty_received} of {brandPoTotal(b)}
                   </td>
                   <td className="num">{b.qty_back_ordered}</td>
                   <td className="num">{Number(b.store_cost) ? money(b.store_cost) : <span className="note">Not priced yet</span>}</td>

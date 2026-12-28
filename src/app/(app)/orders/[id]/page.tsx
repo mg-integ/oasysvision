@@ -8,6 +8,7 @@ import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 import { money, pct } from "@/lib/money";
+import { brandPoTotal, customerPoTotal } from "@/lib/po-totals";
 import { createMissingBrandPos } from "../../delete-actions";
 
 export default async function OrderPage({ params, searchParams }: PageProps<"/orders/[id]">) {
@@ -18,7 +19,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
     supabase.from("customer_pos").select("*, customers(company_name), stores(name), documents(id, file_name)").eq("id", id).single(),
     supabase.from("v_brand_pos").select("*").eq("customer_po_id", id).order("our_po_number"),
     supabase.from("v_invoices").select("*").eq("customer_po_id", id).order("invoice_number"),
-    supabase.from("customer_po_lines").select("quantity, brand_po_lines(id)").eq("customer_po_id", id),
+    supabase.from("customer_po_lines").select("quantity, brand_po_lines(id, qty_closed)").eq("customer_po_id", id),
   ]);
   if (!po) notFound();
   const customer = (po.customers as unknown as { company_name: string } | null)?.company_name;
@@ -30,6 +31,8 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
     .filter((l) => (Array.isArray(l.brand_po_lines) ? l.brand_po_lines.length === 0 : !l.brand_po_lines))
     .reduce((s, l) => s + l.quantity, 0);
 
+  const total = customerPoTotal(poLines ?? []);
+
   return (
     <>
       <PageHead
@@ -37,7 +40,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
         title={`Customer PO ${po.po_number}`}
         sub={
           <>
-            {customer} · dated {date(po.po_date)} · ship to {po.ship_to_state}
+            {customer} · {total} frame{total === 1 ? "" : "s"} · dated {date(po.po_date)} · ship to {po.ship_to_state}
             {store && <> · through {store}</>}
             {doc && (
               <>
@@ -87,7 +90,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
                     <Badge value={b.status} />
                   </td>
                   <td className="num">
-                    {b.qty_received} of {b.qty_ordered}
+                    {b.qty_received} of {brandPoTotal(b)}
                   </td>
                   <td className="num">{b.qty_back_ordered}</td>
                   <td className="note">

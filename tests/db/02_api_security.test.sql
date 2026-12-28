@@ -25,6 +25,11 @@ begin
   perform test.eq('store viewer sees no uploaded files', (select count(*) from public.documents), 0::bigint);
   perform test.raises('store viewer cannot preview a delete',
     $q$select public.ov_delete_preview('invoice', gen_random_uuid())$q$, 'Only the owner');
+  perform test.raises('store viewer cannot preview deleting a store',
+    $q$select public.ov_record_delete_preview('store', gen_random_uuid())$q$, 'Only the owner');
+  perform test.eq('store viewer cannot mark its store inactive',
+    public.ov_set_active('store', array(select id from public.stores), false), 0);
+  perform test.eq('store viewer sees no manufacturers', (select count(*) from public.manufacturers), 0::bigint);
   perform test.raises('store viewer cannot edit stores', $q$insert into public.stores (name) values ('Hack')$q$, 'row-level security');
 end $$;
 rollback;
@@ -63,6 +68,11 @@ begin
   perform test.raises('nobody writes the audit history', $q$insert into public.audit_log (table_name, action) values ('x', 'INSERT')$q$, 'permission denied');
   perform test.raises('staff cannot delete records',
     $q$select public.ov_delete_record('invoice', (select id from public.customer_invoices limit 1), '')$q$, 'Only the owner or partner');
+  perform test.eq('staff can mark a customer inactive',
+    public.ov_set_active('customer', array(select id from public.customers limit 1), false), 1);
+  insert into public.manufacturers (name) values ('Staff Added Maker');
+  perform test.raises('staff cannot delete customers, stores or brands',
+    $q$select public.ov_record_delete('customer', (select id from public.customers limit 1), '')$q$, 'Only the owner or partner');
   delete from public.customer_pos;
   get diagnostics v_count = row_count;
   perform test.eq('nobody deletes orders directly', v_count, 0);

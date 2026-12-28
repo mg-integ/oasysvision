@@ -9,6 +9,7 @@ import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 import { money, pct } from "@/lib/money";
+import { lineTotals, totalText } from "@/lib/po-totals";
 import { saveBrandPoPricing, submitBrandPo, updateStorePoNumber } from "../../flow-actions";
 import { LinesForm } from "./lines-form";
 
@@ -25,6 +26,8 @@ export default async function BrandPoPage({ params, searchParams }: PageProps<"/
   const newFlow = bpo.brand_discount_pct !== null;
   const invoiced = (receivings ?? []).some((r) => r.invoice_id);
   const open = (lines ?? []).some((l) => l.qty_back_ordered > 0);
+
+  const totals = lineTotals(lines ?? []);
 
   const sent = bpo.submitted_on !== null || bpo.status !== "new";
   const shippedAll = bpo.status === "shipped" || bpo.status === "closed";
@@ -85,11 +88,11 @@ export default async function BrandPoPage({ params, searchParams }: PageProps<"/
           <div className={cls(shippedAll, sent && !shippedAll)}>
             {step(2, shippedAll, "Receive the brand invoice")}
             <p className="note">
-              {bpo.qty_received} of {bpo.qty_ordered} frames shipped
+              {bpo.qty_received} of {totals.total} frames shipped
               {open ? `, ${bpo.qty_back_ordered} still open.` : ". Nothing left to receive."}
             </p>
             <div className="meter" aria-hidden="true">
-              <i style={{ width: `${bpo.qty_ordered ? (bpo.qty_received / bpo.qty_ordered) * 100 : 0}%` }} />
+              <i style={{ width: `${totals.total ? (bpo.qty_received / totals.total) * 100 : 0}%` }} />
             </div>
             {open && (
               <div className="btns">
@@ -123,6 +126,7 @@ export default async function BrandPoPage({ params, searchParams }: PageProps<"/
         <div>
           <LinesForm
             brandPoId={id}
+            total={totalText(totals)}
             lines={(lines ?? []).map((l) => {
               const settable = l.qty_back_ordered > 0 && l.line_status !== "discontinued";
               return {

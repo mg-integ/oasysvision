@@ -105,9 +105,16 @@ async function importNow(
   const doc = await loadDocument(supabase, docId);
   if (!doc) back("/orders/new", "The uploaded file was not found. Upload it again.");
   const table = await readTable(doc!.data, doc!.file_name);
-  const { data: brands } = await supabase.from("brands").select("id, name").eq("active", true);
+  const { data: brands } = await supabase.from("brands").select("id, name, active");
   const { lines, errors } = buildLines(table, cols, brands ?? [], fixedBrandId);
   if (errors.length) back(errorPath, errors.join(" "));
+  const { data: off, error: offError } = await supabase.rpc("ov_inactive_frames", { p_upcs: lines.flatMap((l) => l.upc ?? []) });
+  if (offError) back(errorPath, dbMessage(offError));
+  const inactive = (off ?? []) as string[];
+  if (inactive.length) {
+    const more = inactive.length > 8 ? ` and ${inactive.length - 8} more` : "";
+    back(errorPath, `These frames are marked inactive: ${inactive.slice(0, 8).join(", ")}${more}. Mark them active on their brand's page, or take them out of the file.`);
+  }
   const { data, error } = await supabase.rpc("ov_import_customer_po", {
     p_customer_id: customerId,
     p_store_id: storeId,

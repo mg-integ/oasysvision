@@ -50,7 +50,7 @@ function setGrouped(on: boolean) {
 
 const items = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
 
-export function LinesForm({ brandPoId, lines }: { brandPoId: string; lines: PoLine[] }) {
+export function LinesForm({ brandPoId, total, lines }: { brandPoId: string; total: string; lines: PoLine[] }) {
   const grouped = useSyncExternalStore(subscribe, readGrouped, () => false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [closing, setClosing] = useState<PoLine[]>([]);
@@ -173,7 +173,7 @@ export function LinesForm({ brandPoId, lines }: { brandPoId: string; lines: PoLi
     <>
       <form ref={form} action={saveLineStatuses} onSubmit={onSubmit} className="card">
         <input type="hidden" name="brand_po_id" value={brandPoId} />
-        <CardHead title="Frames">
+        <CardHead title="Frames" note={total}>
           <label className="check">
             <input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} />
             Group by status
@@ -188,17 +188,31 @@ export function LinesForm({ brandPoId, lines }: { brandPoId: string; lines: PoLi
             </>
           )}
         </CardHead>
+        {settable.length > 0 && (
+          <div className="bulk" role="group" aria-label="Change the selected items">
+            <label className="check">
+              {selectAll(
+                settable.map((l) => l.id),
+                "Select all items",
+              )}
+              <span role="status">{selected.size ? `Mark ${items(selected.size)} as` : "Select all, or tick items to mark as"}</span>
+            </label>
+            {STATUSES.map((s) => (
+              <SubmitButton key={s} className="secondary small" name="set_selected" value={s} disabled={!selected.size}>
+                {lineLabel(s)}
+              </SubmitButton>
+            ))}
+            {selected.size > 0 && (
+              <button type="button" className="ghost" onClick={() => setSelected(new Set())}>
+                Clear
+              </button>
+            )}
+          </div>
+        )}
         <Table>
           <thead>
             <tr>
-              {settable.length > 0 && (
-                <th className="tick">
-                  {selectAll(
-                    settable.map((l) => l.id),
-                    "Select all items",
-                  )}
-                </th>
-              )}
+              {settable.length > 0 && <th className="tick" aria-label="Select" />}
               <th>Frame</th>
               <th className="num">Ordered</th>
               <th className="num">Shipped</th>
@@ -213,19 +227,6 @@ export function LinesForm({ brandPoId, lines }: { brandPoId: string; lines: PoLi
           <p className="note" style={{ marginTop: 14 }}>
             Discontinued closes the line for good; the customer isn&apos;t billed for it.
           </p>
-        )}
-        {selected.size > 0 && (
-          <div className="bulk" role="group" aria-label="Change the selected items">
-            <span role="status">Mark {items(selected.size)} as</span>
-            {STATUSES.map((s) => (
-              <SubmitButton key={s} className="secondary small" name="set_selected" value={s}>
-                {lineLabel(s)}
-              </SubmitButton>
-            ))}
-            <button type="button" className="ghost" onClick={() => setSelected(new Set())}>
-              Clear
-            </button>
-          </div>
         )}
       </form>
 
