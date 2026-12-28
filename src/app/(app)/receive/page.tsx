@@ -10,7 +10,7 @@ import { matchItems, matchLine, parseInvoice, type InvoiceColumns, type ParsedIn
 import { findOurPoNumber } from "@/lib/sheets";
 import { uploadBrandInvoice } from "../flow-actions";
 
-const OPEN = ["new", "submitted", "partially_shipped"];
+const OPEN = ["new", "submitted", "confirmed", "partially_shipped"];
 
 /** The invoice's PO field names this PO number ("187000 - BUDGET" names 187000). */
 function namesPo(onInvoice: string, ours: string | null): boolean {
@@ -88,7 +88,7 @@ export default async function ReceivePage({ searchParams }: PageProps<"/receive"
         </form>
         {docName && (
           <p>
-            Uploaded <a href={`/documents/${docId}`}>{docName}</a>
+            Uploaded <a href={`/files/${docId}`} target="_blank" rel="noreferrer">{docName}</a>
             {invoice &&
               ` · ${invoice.items.length} lines read${invoice.invoiceNumber ? ` · invoice ${invoice.invoiceNumber}` : ""}${invoice.poNumber ? ` · names PO ${invoice.poNumber}` : ""}`}
           </p>
@@ -97,7 +97,14 @@ export default async function ReceivePage({ searchParams }: PageProps<"/receive"
       </div>
 
       <div className="card">
-        <CardHead title={docId ? "Which open PO is it for?" : "Open brand POs"} />
+        <CardHead
+          title={docId ? "Which open PO is it for?" : "Open brand POs"}
+          note="Items on the invoice that aren't on the PO go to Triage while you receive it."
+        >
+          <Link className="btn secondary small" href={`/receive/no-po${docId ? `?doc=${docId}` : ""}`}>
+            Not for any PO
+          </Link>
+        </CardHead>
         {ranked.length === 0 ? (
           <Empty>No open brand POs.</Empty>
         ) : (

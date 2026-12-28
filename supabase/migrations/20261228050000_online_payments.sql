@@ -86,7 +86,7 @@ create policy internal_read on public.online_payments for select to authenticate
 revoke all on public.invoice_pay_links, public.online_payments from anon, authenticated;
 grant select on public.invoice_pay_links, public.online_payments to authenticated;
 
--- Still under way, so the invoice can't be paid again or deleted. A 'starting' row that never got further
+-- Still under way, so the invoice can't be paid again, repriced or deleted. A 'starting' row that never got further
 -- (the server stopped mid-way) stops counting after 10 minutes.
 create or replace function public.ov_online_payment_open(p public.online_payments) returns boolean
 language sql stable as $$
@@ -94,16 +94,20 @@ language sql stable as $$
       or (p.status = 'starting' and p.created_at > now() - interval '10 minutes')
 $$;
 
+-- The customer agreed to an amount, so the invoice stays and its total holds until the payment is settled.
 create or replace function public.ov_keep_invoice_being_paid() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if exists (select 1 from public.online_payments p where p.invoice_id = old.id and public.ov_online_payment_open(p)) then
-    raise exception 'An online payment for % is on its way, so it can''t be deleted now', old.invoice_number;
+    raise exception 'An online payment for % is on its way, so %', old.invoice_number,
+      case tg_op when 'DELETE' then 'it can''t be deleted now' else 'its total can''t change now' end;
   end if;
-  return old;
+  return case tg_op when 'DELETE' then old else new end;
 end $$;
 create trigger keep_invoice_being_paid before delete on public.customer_invoices
   for each row execute function public.ov_keep_invoice_being_paid();
+create trigger keep_total_being_paid before update of total on public.customer_invoices
+  for each row when (new.total is distinct from old.total) execute function public.ov_keep_invoice_being_paid();
 
 -- ---------------------------------------------------------------------------
 -- The card fee for an amount shipped to a state; null where no fee is allowed.
@@ -139,10 +143,9 @@ begin
     'card_fee', v_fee::text,
     'card_total', (v_balance + v_fee)::text,
     'cards_without_fee', s.cards_without_fee,
-    'company', jsonb_build_object('company_name', s.company_name, 'address', s.address, 'phone', s.phone,
-      'email', s.email, 'website', s.website, 'payment_instructions', s.payment_instructions, 'logo_path', s.logo_path),
-    'bill_to', jsonb_build_object('company_name', c.company_name, 'billing_address', c.billing_address,
-      'ship_to_address', i.ship_to_address, 'ship_to_state', i.ship_to_state),
+    'company', jsonb_build_object('company_name', s.company_name, 'address', s.address,
+      'email', s.email, 'payment_instructions', s.payment_instructions, 'logo_path', s.logo_path),
+    'bill_to', jsonb_build_object('company_name', c.company_name, 'billing_address', c.billing_address),
     'invoice', jsonb_build_object('invoice_number', i.invoice_number, 'invoice_date', i.invoice_date,
       'due_date', i.due_date, 'customer', c.company_name,
       'customer_po_number', (select po_number from public.customer_pos where id = i.customer_po_id),
@@ -153,7 +156,7 @@ begin
       'balance', v_balance::text),
     'notes', i.notes,
     'lines', (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'line_no', l.line_no, 'description', l.description,
-        'upc', l.upc, 'quantity', l.quantity, 'unit_price', l.unit_price::text, 'line_subtotal', l.line_subtotal::text)
+        'upc', l.upc, 'quantity', l.quantity, 'unit_price', l.unit_price::text)
         order by l.line_no), '[]') from public.customer_invoice_lines l where l.invoice_id = i.id),
     -- The latest try, unless it was given up.
     'last', (select jsonb_build_object('id', p.id, 'status', p.status, 'open', public.ov_online_payment_open(p),

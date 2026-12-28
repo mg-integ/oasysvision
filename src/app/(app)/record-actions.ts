@@ -1,17 +1,35 @@
 "use server";
 
-// Reference data: stores, brands, frames, customers, dated terms and settings.
+// Reference data: stores, manufacturers, brands, frames, customers, dated terms and settings.
 // Row-level security in the database decides who may write each table.
 
 import { requireInternal } from "@/lib/auth";
-import { back, dbMessage, done, str } from "@/lib/actions";
-import { parseAmount } from "@/lib/money";
+import { back, dbMessage, done, local, str } from "@/lib/actions";
+import { parseAmount, parseDiscount } from "@/lib/money";
 import { parseStateCaps } from "@/lib/pay";
+import { NOUNS, type ListKind } from "@/lib/records";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 
 function path(form: FormData, fallback: string) {
   return str(form, "back") ?? fallback;
+}
+
+// ---- Any list -------------------------------------------------------------
+/** Marks the ticked records active or inactive. */
+export async function setActive(form: FormData) {
+  await requireInternal();
+  const supabase = await createClient();
+  const here = local(str(form, "here"));
+  const kind = str(form, "kind") as ListKind;
+  const active = str(form, "active") === "true";
+  const ids = form.getAll("id").map(String);
+  if (!Object.hasOwn(NOUNS, kind) || !ids.length) back(here, "Tick at least one to change.");
+  const { data, error } = await supabase.rpc("ov_set_active", { p_kind: kind, p_ids: ids, p_active: active });
+  if (error) back(here, dbMessage(error));
+  if (!data) back(here, "Nothing was changed. It may have been deleted, or you don't have permission.");
+  const [one, many] = NOUNS[kind];
+  done(here, `${data} ${data === 1 ? one : many} marked ${active ? "active" : "inactive"}.`);
 }
 
 // ---- Stores ---------------------------------------------------------------
@@ -26,7 +44,6 @@ export async function saveStore(form: FormData) {
     phone: str(form, "phone"),
     address: str(form, "address"),
     notes: str(form, "notes"),
-    active: form.get("active") !== null || !id,
   };
   if (!row.name) back(path(form, "/stores"), "Store name is required.");
   if (id) {
@@ -43,10 +60,15 @@ export async function addBrandAccount(form: FormData) {
   await requireInternal();
   const supabase = await createClient();
   const back_ = path(form, "/stores");
+  const brandDisc = parseDiscount(form.get("brand_discount_pct"));
+  const custDisc = parseDiscount(form.get("customer_discount_pct"));
+  if (brandDisc === null || custDisc === null) back(back_, "Enter each discount as a number from 0 to 99.99.");
   const { error } = await supabase.from("store_brand_accounts").insert({
     store_id: str(form, "store_id"),
     brand_id: str(form, "brand_id"),
     account_number: str(form, "account_number"),
+    brand_discount_pct: brandDisc,
+    customer_discount_pct: custDisc,
     notes: str(form, "notes"),
   });
   if (error) back(back_, dbMessage(error));
@@ -95,7 +117,6 @@ const DATED_TABLES = [
   "store_rebate_share_terms",
   "customer_markup_terms",
   "partner_split_terms",
-  "sales_tax_rates",
   "discount_rules",
 ] as const;
 
@@ -111,6 +132,43 @@ export async function endTerms(form: FormData) {
   done(back_, "End date saved.");
 }
 
+// ---- Manufacturers ---------------------------------------------------------
+export async function saveManufacturer(form: FormData) {
+  await requireInternal();
+  const supabase = await createClient();
+  const id = str(form, "id");
+  const row = {
+    name: str(form, "name"),
+    contact_name: str(form, "contact_name"),
+    email: str(form, "email"),
+    phone: str(form, "phone"),
+    notes: str(form, "notes"),
+  };
+  const here = id ? `/manufacturers/${id}` : "/manufacturers";
+  if (!row.name) back(here, "Manufacturer name is required.");
+  const { error } = id
+    ? await supabase.from("manufacturers").update(row).eq("id", id)
+    : await supabase.from("manufacturers").insert(row);
+  if (error) back(here, dbMessage(error));
+  done(here, id ? "Manufacturer saved." : `${row.name} added. Set it on its brands under Brands and frames.`);
+}
+
+/** Sets the manufacturer of the ticked brands. */
+export async function setBrandManufacturer(form: FormData) {
+  await requireInternal();
+  const supabase = await createClient();
+  const here = local(str(form, "here"));
+  const choice = str(form, "manufacturer_id");
+  const ids = form.getAll("id").map(String);
+  if (!choice || !ids.length) back(here, "Tick the brands and choose a manufacturer.");
+  const { data, error } = await supabase.rpc("ov_set_brand_manufacturer", {
+    p_ids: ids,
+    p_manufacturer_id: choice === "none" ? null : choice,
+  });
+  if (error) back(here, dbMessage(error));
+  done(here, `Manufacturer ${choice === "none" ? "removed from" : "set on"} ${data} ${data === 1 ? "brand" : "brands"}.`);
+}
+
 // ---- Brands, frames, discount rules ----------------------------------------
 export async function saveBrand(form: FormData) {
   await requireInternal();
@@ -121,6 +179,7 @@ export async function saveBrand(form: FormData) {
     payment_terms: str(form, "payment_terms"),
     minimums: str(form, "minimums"),
     return_policy: str(form, "return_policy"),
+    manufacturer_id: str(form, "manufacturer_id"),
     notes: str(form, "notes"),
   };
   if (!row.name) back(path(form, "/brands"), "Brand name is required.");
@@ -189,7 +248,6 @@ export async function saveCustomer(form: FormData) {
     ship_to_state: str(form, "ship_to_state")?.toUpperCase() ?? null,
     tax_id: str(form, "tax_id"),
     resale_certificate_number: str(form, "resale_certificate_number"),
-    resale_exempt: form.get("resale_exempt") !== null,
     payment_terms_days: Number.parseInt(str(form, "payment_terms_days") ?? "30", 10),
     notes: str(form, "notes"),
   };
@@ -287,22 +345,6 @@ export async function addSplit(form: FormData) {
     back("/settings", error.message.includes("check") ? "Owner and partner must add up to 100%." : dbMessage(error));
   }
   done("/settings", "Owner and partner split added.");
-}
-
-export async function addTaxRate(form: FormData) {
-  await requireInternal();
-  const supabase = await createClient();
-  const rate = parseAmount(form.get("rate_pct"));
-  if (!rate) back("/settings", "Enter the tax rate as a number.");
-  const { error } = await supabase.from("sales_tax_rates").insert({
-    state: str(form, "state")?.toUpperCase(),
-    rate_pct: rate,
-    starts_on: str(form, "starts_on"),
-    ends_on: str(form, "ends_on"),
-    note: str(form, "note"),
-  });
-  if (error) back("/settings", dbMessage(error));
-  done("/settings", "Tax rate added.");
 }
 
 export async function setRole(form: FormData) {

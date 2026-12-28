@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { InvoiceDocument } from "@/components/invoice-document";
@@ -30,6 +31,9 @@ async function PrintInvoiceBody({ params }: PageProps<"/print/invoices/[id]">) {
       <div>
         <div className="noprint sheet-bar">
           <PrintButton />
+          <Link className="btn secondary" href="/invoices">
+            Save and close
+          </Link>
         </div>
         <InvoiceDocument inv={data.inv} lines={data.lines} company={data.company} billTo={data.billTo} notes={data.notes} payUrl={data.payUrl} />
       </div>

@@ -27,7 +27,7 @@ export async function createCustomerPo(form: FormData) {
     .eq("id", str(form, "customer_id")!)
     .single();
   const shipToState = str(form, "ship_to_state") ?? customer?.ship_to_state ?? null;
-  if (!shipToState) back("/orders/new", "Enter the ship-to state (it sets the sales tax rate).");
+  if (!shipToState) back("/orders/new", "Enter the ship-to state.");
   const { data, error } = await supabase.rpc("ov_create_customer_po", {
     p_customer_id: str(form, "customer_id"),
     p_po_number: str(form, "po_number"),
@@ -178,6 +178,26 @@ export async function createInvoice(form: FormData) {
   });
   if (error) back(`/receivings/${recId}`, dbMessage(error));
   redirect(`/invoices/${data}?ok=${encodeURIComponent("Invoice issued.")}`);
+}
+
+export async function updateInvoice(form: FormData) {
+  await requireInternal();
+  const supabase = await createClient();
+  const id = str(form, "invoice_id")!;
+  const { error } = await supabase.rpc("ov_update_invoice", {
+    p_invoice_id: id,
+    p_invoice_date: str(form, "invoice_date"),
+    p_due_date: str(form, "due_date"),
+    p_shipping_amount: parseAmount(form.get("shipping_amount")),
+    p_notes: str(form, "notes"),
+    p_lines: form
+      .getAll("line")
+      .map(String)
+      .map((line) => ({ invoice_line_id: line, unit_price: parseAmount(form.get(`price_${line}`)) })),
+  });
+  if (error) back(`/invoices/${id}`, dbMessage(error));
+  if (form.get("then") === "close") done("/invoices", `Invoice ${str(form, "invoice_number")} saved.`);
+  done(`/invoices/${id}`, "Invoice saved.");
 }
 
 export async function createCreditNote(form: FormData) {

@@ -69,6 +69,10 @@ begin
   perform public.ov_update_online_payment(v_id, 'pi_3', 'processing', null, null);
   perform test.raises('an invoice being paid can''t be deleted',
     format('delete from public.customer_invoices where id = %L', v_inv.id), '');
+  perform test.raises('its total can''t change either',
+    format('select public.ov_update_invoice(%L, %L, %L, %s, null, ''[]'')', v_inv.id, v_inv.invoice_date, v_inv.due_date, v_inv.shipping_amount + 1),
+    'its total can''t change now');
+  perform public.ov_update_invoice(v_inv.id, v_inv.invoice_date, v_inv.due_date + 5, v_inv.shipping_amount, 'Later is fine', '[]');
   perform public.ov_record_customer_payment(v_inv.customer_id, current_date, 'check', v_bal - 10, 0, null, null,
     jsonb_build_array(jsonb_build_object('invoice_id', v_inv.id, 'amount', v_bal - 10)));
   perform public.ov_update_online_payment(v_id, 'pi_3', 'succeeded', null, null);

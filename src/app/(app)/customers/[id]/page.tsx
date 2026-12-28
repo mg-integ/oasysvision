@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ActiveButton } from "@/components/active-button";
 import { CustomerFields } from "@/components/customer-fields";
+import { DeleteButton } from "@/components/delete-button";
 import { Flash } from "@/components/flash";
 import { EndTermsForm, TermDates } from "@/components/terms";
 import { Modal } from "@/components/modal";
 import { SubmitButton } from "@/components/submit-button";
 import { CardHead, Badge, Empty, PageHead, Table } from "@/components/ui";
+import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 import { money, pct } from "@/lib/money";
@@ -14,6 +17,7 @@ import { addMarkup, saveCustomer } from "../../record-actions";
 export default async function CustomerPage({ params, searchParams }: PageProps<"/customers/[id]">) {
   const { id } = await params;
   const here = `/customers/${id}`;
+  const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
   const [{ data: c }, { data: markups }, { data: invoices }] = await Promise.all([
     supabase.from("customers").select("*").eq("id", id).single(),
@@ -31,7 +35,11 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
         back={{ href: "/customers", label: "Customers" }}
         title={c.company_name}
         sub={`Net ${c.payment_terms_days} · ship-to ${c.ship_to_state ?? "not set"}`}
-      />
+        status={!c.active && <Badge value="warn" text="Inactive" />}
+      >
+        <ActiveButton kind="customer" id={id} active={c.active} here={here} />
+        {canDelete && <DeleteButton kind="customer" id={id} name={`Customer ${c.company_name}`} after="/customers" />}
+      </PageHead>
       <Flash searchParams={searchParams} />
       <div className="grid2">
         <div className="card">

@@ -7,6 +7,8 @@ import { loadDocument } from "@/lib/documents";
 import { pct } from "@/lib/money";
 import { matchItems, matchLine, parseInvoice, type InvoiceColumns, type ParsedInvoice } from "@/lib/invoice-parse";
 import { receiveAndShip, uploadBrandInvoice } from "../../../flow-actions";
+import { BillFields } from "@/components/bill-fields";
+import { billStart } from "@/lib/bills";
 import { ReceiveTable, type ReceiveLine } from "./receive-table";
 
 export default async function ReceivePage({ params, searchParams }: PageProps<"/brand-pos/[id]/receive">) {
@@ -26,7 +28,7 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
   ]);
   if (!bpo) notFound();
   const [{ data: brand }, { data: cpo }] = await Promise.all([
-    supabase.from("brands").select("invoice_columns").eq("id", bpo.brand_id).single(),
+    supabase.from("brands").select("invoice_columns, payment_terms").eq("id", bpo.brand_id).single(),
     supabase.from("customer_pos").select("customer:customers(import_columns)").eq("id", bpo.customer_po_id).single(),
   ]);
   const importCols = (cpo?.customer as { import_columns?: Record<string, string> } | null)?.import_columns ?? {};
@@ -91,6 +93,8 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
     flags: flags.get(l.id) ?? null,
   }));
 
+  const bill = billStart(invoice?.bill ?? null, brand?.payment_terms ?? null);
+
   const poNote =
     invoice?.poNumber &&
     ![bpo.our_po_number, bpo.store_po_number].some(
@@ -121,7 +125,9 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
         <CardHead title="Brand invoice" />
         {docName ? (
           <p>
-            <a href={`/documents/${docId}`}>{docName}</a>
+            <a href={`/files/${docId}`} target="_blank" rel="noreferrer">
+              {docName}
+            </a>
             {invoice && ` · ${items.length} lines read, ${Object.keys(matches).length} matched to this PO`}
           </p>
         ) : (
@@ -141,16 +147,14 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
         </form>
       </div>
 
-      {lines.length === 0 ? (
-        <p className="note">Nothing left to receive on this PO.</p>
-      ) : (
+      {lines.length === 0 && <p className="note">Nothing left to receive on this PO. Anything else that arrived goes to Triage.</p>}
         <form action={receiveAndShip}>
           <input type="hidden" name="brand_po_id" value={id} />
-          {docId && <input type="hidden" name="document_id" value={docId} />}
+          {docId && docName && <input type="hidden" name="document_id" value={docId} />}
           <div className="card row">
             <label>
-              Brand invoice number
-              <input name="brand_invoice_number" defaultValue={invoice?.invoiceNumber ?? ""} required />
+              Brand invoice number{docName && " (optional)"}
+              <input name="brand_invoice_number" defaultValue={invoice?.invoiceNumber ?? ""} required={!docName} />
             </label>
             <label>
               Received and shipped on
@@ -164,23 +168,24 @@ export default async function ReceivePage({ params, searchParams }: PageProps<"/
               Tracking number
               <input name="tracking_number" />
             </label>
-          </div>
-          <ReceiveTable lines={lines} items={items} />
-          <div className="card form">
             <label>
               Notes
               <input name="notes" />
             </label>
-            <div className="form-foot">
-              <SubmitButton>Mark checked items shipped</SubmitButton>
-              <span className="note">
-                Our cost is the brand invoice&apos;s net amount when it is filled in; otherwise the price less this PO&apos;s brand discount
-                of {pct(bpo.brand_discount_pct)}.
-              </span>
-            </div>
           </div>
+          <div className="card">
+            <CardHead
+              title="Payment terms"
+              note={`What is owed on this invoice and when. It goes on Upcoming bills. ${bill.note}`}
+            />
+            <BillFields key={docId ?? "none"} start={bill} />
+          </div>
+          <ReceiveTable lines={lines} items={items} />
+          <p className="note">
+            Our cost is the brand invoice&apos;s net amount when it is filled in; otherwise the price less this PO&apos;s brand discount of{" "}
+            {pct(bpo.brand_discount_pct)}.
+          </p>
         </form>
-      )}
     </>
   );
 }

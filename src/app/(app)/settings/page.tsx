@@ -9,7 +9,7 @@ import { pct } from "@/lib/money";
 import { formatStateCaps } from "@/lib/pay";
 import { stripeReady } from "@/lib/stripe";
 import { createClient } from "@/lib/supabase/server";
-import { addSplit, addTaxRate, saveCompany, saveOnlinePayments, setRole } from "../record-actions";
+import { addSplit, saveCompany, saveOnlinePayments, setRole } from "../record-actions";
 
 export const metadata = { title: "Settings" };
 
@@ -17,16 +17,11 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
   const profile = await requireInternal();
   const admin = isAdmin(profile);
   const supabase = await createClient();
-  const [{ data: company }, { data: splits }, { data: rates }, { data: people }, { data: stores }] = await Promise.all([
+  const [{ data: company }, { data: splits }, { data: people }, { data: stores }] = await Promise.all([
     supabase.from("company_settings").select("*").maybeSingle(),
     supabase
       .from("partner_split_terms")
       .select("id, owner_pct::text, partner_pct::text, starts_on, ends_on, note")
-      .order("starts_on", { ascending: false }),
-    supabase
-      .from("sales_tax_rates")
-      .select("id, state, rate_pct::text, starts_on, ends_on, note")
-      .order("state")
       .order("starts_on", { ascending: false }),
     supabase.from("profiles").select("id, full_name, email, role").order("email"),
     supabase.from("stores").select("id, name").order("name"),
@@ -36,7 +31,6 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
       <PageHead title="Settings" sub={admin ? "Owner and partner settings." : "Only the owner or partner can change these."} />
       <Flash searchParams={searchParams} />
 
-      <div className="grid2">
         <div className="card">
           <CardHead
             title="Owner and partner split"
@@ -93,58 +87,8 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           )}
         </div>
 
-        <div className="card">
-          <CardHead
-            title="Sales tax rates"
-            note={<>The ship-to state&apos;s rate on the invoice date is saved on each invoice line. Sales tax is never profit.</>}
-          >
-            <Modal secondary trigger="Add rate" title="Add a sales tax rate">
-              <form action={addTaxRate} className="form">
-                <label>
-                  State
-                  <input name="state" maxLength={2} required />
-                </label>
-                <label>
-                  Rate %
-                  <input name="rate_pct" inputMode="decimal" required />
-                </label>
-                <label>
-                  Starts
-                  <input type="date" name="starts_on" required />
-                </label>
-                <div>
-                  <SubmitButton>Add rate</SubmitButton>
-                </div>
-              </form>
-            </Modal>
-          </CardHead>
-          {rates?.length ? (
-            <Table>
-              <tbody>
-                {rates.map((r) => (
-                  <tr key={r.id}>
-                    <td>
-                      <strong>{r.state}</strong> {pct(r.rate_pct)}
-                      {r.note && <div className="note">{r.note}</div>}
-                    </td>
-                    <td>
-                      <TermDates startsOn={r.starts_on} endsOn={r.ends_on} />
-                    </td>
-                    <td className="num">
-                      <EndTermsForm table="sales_tax_rates" id={r.id} back="/settings" endsOn={r.ends_on} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          ) : (
-            <Empty>No tax rates.</Empty>
-          )}
-        </div>
-      </div>
-
       <div className="card">
-        <CardHead title="Company details for invoices" />
+        <CardHead title="Company details" note="Invoices show the name, address, email and payment instructions." />
         {company && (
           <form action={saveCompany} className="form">
             <input type="hidden" name="id" value={company.id} />

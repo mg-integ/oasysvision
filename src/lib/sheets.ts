@@ -108,15 +108,24 @@ export function applyColumnRules(headers: string[], rows: Record<string, string>
   };
 }
 
-/** Writes a table as .xlsx or .csv. */
-export async function writeTable(table: Table, type: "xlsx" | "csv", sheetName = "PO"): Promise<Buffer> {
+/** Rows listed apart under the main ones, below an empty row and their own title. */
+export type Section = { title: string; rows: Table["rows"] };
+
+/** Writes a table as .xlsx or .csv. A section with no rows is left out. */
+export async function writeTable(table: Table, type: "xlsx" | "csv", sheetName = "PO", section?: Section): Promise<Buffer> {
+  const cells = (rows: Table["rows"]) => rows.map((r) => table.headers.map((h) => r[h] ?? ""));
+  const extra = section?.rows.length ? section : null;
   if (type === "csv") {
-    const lines = [table.headers, ...table.rows.map((r) => table.headers.map((h) => r[h] ?? ""))];
+    const lines = [table.headers, ...cells(table.rows)];
+    if (extra) lines.push([], [extra.title], table.headers, ...cells(extra.rows));
     return Buffer.from(lines.map((l) => l.map(csvField).join(",")).join("\r\n") + "\r\n", "utf8");
   }
+  const bold = (values: string[]) => values.map((value) => ({ value, fontWeight: "bold" as const }));
+  const plain = (rows: Table["rows"]) => cells(rows).map((r) => r.map((value) => ({ value, type: String })));
   const data = [
-    table.headers.map((h) => ({ value: h, fontWeight: "bold" as const })),
-    ...table.rows.map((r) => table.headers.map((h) => ({ value: r[h] ?? "", type: String }))),
+    bold(table.headers),
+    ...plain(table.rows),
+    ...(extra ? [[], bold([extra.title]), bold(table.headers), ...plain(extra.rows)] : []),
   ];
   return writeXlsxFile(data, { sheet: sheetName.slice(0, 31) }).toBuffer();
 }
