@@ -18,48 +18,47 @@ export function BillFields({ start, paidParts = 0 }: { start: BillStart; paidPar
   }
 
   return (
-    <div className="row">
-      <label>
-        Invoice date
-        <input
-          type="date"
-          name="invoice_date"
-          value={invoiceDate}
-          onChange={(e) => {
-            setInvoiceDate(e.target.value);
-            follow(e.target.value, terms);
-          }}
-          required
-        />
-      </label>
-      <label>
-        Terms
-        <input
-          name="bill_terms"
-          value={terms}
-          placeholder="Net 30, 60, 90"
-          onChange={(e) => {
-            setTerms(e.target.value);
-            follow(invoiceDate, e.target.value);
-          }}
-        />
-        {terms && !parsed && <span className="note">Not recognized; set the due date.</span>}
-      </label>
-      {dates.map((d, i) => (
-        <label key={i}>
-          {dates.length > 1 ? `Due date ${i + 1} of ${dates.length}` : "Due date"}
+    <div className="form">
+      <div className="row">
+        <label>
+          Invoice date
           <input
             type="date"
-            name="due_date"
-            value={d}
-            onChange={(e) => setDates(dates.map((x, j) => (j === i ? e.target.value : x)))}
+            name="invoice_date"
+            value={invoiceDate}
+            onChange={(e) => {
+              setInvoiceDate(e.target.value);
+              follow(e.target.value, terms);
+            }}
+            required
           />
         </label>
-      ))}
-      <label>
-        Invoice total $
-        <input name="bill_total" className="amt" inputMode="decimal" defaultValue={start.total} placeholder="From items" />
-      </label>
+        <label>
+          Terms
+          <input
+            name="bill_terms"
+            value={terms}
+            placeholder="Net 30, 60, 90"
+            onChange={(e) => {
+              setTerms(e.target.value);
+              follow(invoiceDate, e.target.value);
+            }}
+          />
+          {terms && !parsed && <span className="note">Not recognized; set the due date.</span>}
+        </label>
+        <label>
+          Invoice total $
+          <input name="bill_total" className="amt" inputMode="decimal" defaultValue={start.total} placeholder="From items" />
+        </label>
+      </div>
+      <div className="row">
+        {dates.map((d, i) => (
+          <label key={i}>
+            {dates.length > 1 ? `Due date ${i + 1} of ${dates.length}` : "Due date"}
+            <input type="date" name="due_date" value={d} onChange={(e) => setDates(dates.map((x, j) => (j === i ? e.target.value : x)))} />
+          </label>
+        ))}
+      </div>
     </div>
   );
 }
