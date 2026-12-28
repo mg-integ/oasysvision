@@ -28,7 +28,7 @@ Decided by the owner:
 - USD only; each invoice line rounds half-up to the cent.
 - A store's payout falls due once the customer pays the invoice (`v_store_balances.due_now`).
 - The owner/partner split saved on an order line is the one in force on the customer PO date.
-- Sales tax applies to frames only, not to shipping, at the ship-to state's rate on the invoice date.
+- No sales tax on any invoice: every customer is a reseller (owner, 28 December 2026).
 - When a store is paid a % of profit and the line makes a loss, its payout is $0 (never negative) and the line is flagged.
 - Rebate splits use the store's rebate share and the owner/partner split in force at the end of the rebate period
   (rebate screens come in stage 2; confirm then).
@@ -72,6 +72,16 @@ one for customer invoices.
   invoice date. Early-payment discounts (2% 10) are not used.
 - Invoices without readable terms use the brand's usual terms (set on the brand's page), for a person to confirm.
 - A bill marked paid has to be marked unpaid before its shipment can be deleted.
+
+## Editing invoices (28 December 2026)
+
+The owner asked to edit issued invoices. This replaces the older rule that only a credit note could correct one.
+
+- Dates, shipping, notes and the price of each frame can change. Quantities follow what was received.
+- Profit, the store's payout and the owner/partner split are worked out again from the new price.
+- A price can't change once the line has a credit note, or once the store was paid an amount that would change.
+- The total can't go below what the customer has already paid or been credited.
+- The sales tax tables and columns stay in the database, unused, so older invoices still add up.
 
 ## Discounts per store and brand (28 December 2026)
 

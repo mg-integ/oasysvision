@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 import { money } from "@/lib/money";
 import { payInvoices } from "../bulk-actions";
+import { ToInvoice } from "./to-invoice";
 
 export const metadata = { title: "Invoices" };
 
@@ -38,13 +39,14 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/invoice
 
   return (
     <>
-      <PageHead title="Invoices" sub="Customer invoices, one per shipment. Issued invoices never change; corrections are credit notes." />
+      <PageHead title="Invoices" sub="Customer invoices, one per shipment." />
       <Flash searchParams={searchParams} />
       <div className="stats">
         {BUCKETS.map((b) => (
           <Stat key={b} k={BUCKET_LABEL[b]} v={money(balance(b))} bad={b !== "current" && Number(balance(b)) > 0} />
         ))}
       </div>
+      <ToInvoice />
       <div className="tabs">
         <Link href="/invoices" className={show === "unpaid" ? "on" : ""}>
           Unpaid

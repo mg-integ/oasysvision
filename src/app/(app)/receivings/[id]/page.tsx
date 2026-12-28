@@ -134,8 +134,7 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
               <input type="hidden" name="receiving_id" value={id} />
               <p className="note">
                 Prices are the brand invoice price less the customer&apos;s discount, plus our profit, using the brand PO&apos;s pricing
-                (change it on the brand PO until this is invoiced). 30-day terms. Sales tax uses the ship-to state&apos;s rate on the
-                invoice date. Shipping is billed to the customer and is not profit.
+                (change it on the brand PO until this is invoiced). 30-day terms. No sales tax. Shipping is billed to the customer and is not profit.
               </p>
               <div className="row">
                 <label>
