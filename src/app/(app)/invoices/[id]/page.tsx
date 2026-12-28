@@ -12,7 +12,7 @@ import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { invoiceTitle, loadInvoice } from "@/lib/invoice-data";
 import { date, label } from "@/lib/format";
-import { money, sum } from "@/lib/money";
+import { money, sumMoney } from "@/lib/money";
 import { createCreditNote, updateInvoice } from "../../order-actions";
 import { InvoiceDates } from "./invoice-dates";
 
@@ -41,7 +41,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
       .eq("invoice_id", id),
   ]);
 
-  const total = (column: string) => sum((profit ?? []).map((p) => p[column] as string));
+  const total = (column: string) => sumMoney((profit ?? []).map((p) => p[column] as string));
 
   // Printing this page gives the customer's copy: everything internal is marked noprint.
   return (

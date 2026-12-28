@@ -3,7 +3,7 @@ import { Modal } from "@/components/modal";
 import { SubmitButton } from "@/components/submit-button";
 import { CardHead, Empty, Table, todayISO } from "@/components/ui";
 import { date } from "@/lib/format";
-import { money, sum } from "@/lib/money";
+import { money, sumMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 import { createInvoice } from "../order-actions";
 
@@ -30,7 +30,7 @@ export async function ToInvoice() {
   return (
     <div className="card">
       <CardHead title={rows.length ? `To invoice (${rows.length})` : "To invoice"} note="Received frames with no invoice yet.">
-        {rows.length > 0 && <strong>{money(sum(rows.map((r) => r.amount)))}</strong>}
+        {rows.length > 0 && <strong>{money(sumMoney(rows.map((r) => r.amount)))}</strong>}
       </CardHead>
       {rows.length ? (
         <Table>

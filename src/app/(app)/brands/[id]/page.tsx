@@ -1,13 +1,15 @@
 import { notFound } from "next/navigation";
 import { ActiveButton } from "@/components/active-button";
+import { CapsTable } from "@/components/caps-table";
 import { DeleteButton } from "@/components/delete-button";
 import { AddAccountForm, DiscountTable } from "@/components/discount-table";
 import { Flash } from "@/components/flash";
 import { Modal } from "@/components/modal";
 import { PickList } from "@/components/pick-list";
 import { SubmitButton } from "@/components/submit-button";
-import { Badge, CardHead, PageHead } from "@/components/ui";
+import { Badge, CardHead, PageHead, todayISO } from "@/components/ui";
 import { isAdmin, requireInternal } from "@/lib/auth";
+import { capPeriod, capUsage } from "@/lib/caps-data";
 import { createClient } from "@/lib/supabase/server";
 import { saveBrandProfit } from "../../flow-actions";
 import { addFrame, saveBrand } from "../../record-actions";
@@ -37,6 +39,7 @@ export default async function BrandPage({ params, searchParams }: PageProps<"/br
     supabase.from("stores").select("id, name").eq("active", true).order("name"),
   ]);
   if (!brand) notFound();
+  const [{ period, name }, caps] = await Promise.all([capPeriod(supabase, todayISO()), capUsage(supabase, todayISO(), { brand_id: id })]);
   const manufacturer = manufacturers?.find((m) => m.id === brand.manufacturer_id);
   const accounts = ((accountsRaw ?? []) as unknown as Account[]).sort((a, b) =>
     (a.stores?.name ?? "").localeCompare(b.stores?.name ?? ""),
@@ -132,6 +135,13 @@ export default async function BrandPage({ params, searchParams }: PageProps<"/br
           }))}
         />
       </div>
+
+      {caps.length > 0 && (
+        <div className="card">
+          <CardHead title="Ordering caps" note={`Pieces of ${brand.name} per ${period} we may order through each store.`} />
+          <CapsTable rows={caps} by="brand" only here={here} name={name} />
+        </div>
+      )}
 
       <div className="card">
         <CardHead title="Frames" note="Frames carry no price: the list cost is typed from each brand PO.">

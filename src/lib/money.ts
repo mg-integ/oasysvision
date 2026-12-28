@@ -50,7 +50,7 @@ export function parseAmount(input: FormDataEntryValue | null): string | null {
 }
 
 /** Adds decimal strings exactly, in cents, without floating point. */
-export function sum(xs: string[]): string {
+export function sumMoney(xs: string[]): string {
   const cents = xs.reduce((acc, x) => {
     const [w, f = ""] = x.replace("-", "").split(".");
     const c = BigInt(w || "0") * BigInt(100) + BigInt((f + "00").slice(0, 2));

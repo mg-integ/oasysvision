@@ -4,7 +4,7 @@ import { MonthChart, type Month } from "@/components/month-chart";
 import { Badge, CardHead, Empty, PageHead, Stat, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
-import { money, sum } from "@/lib/money";
+import { money, sumMoney } from "@/lib/money";
 
 export const metadata = { title: "Overview" };
 
@@ -68,8 +68,8 @@ export default async function Overview() {
   });
   const m = (summaries[5].data as Summary[] | null)?.[0];
   const owedToUs = ((aging ?? []) as { customer: string; balance: string }[]).filter((a) => a.customer === "Total").map((a) => a.balance);
-  const dueNow = sum((balances ?? []).map((b) => b.due_now));
-  const waiting = sum((balances ?? []).map((b) => b.not_yet_due));
+  const dueNow = sumMoney((balances ?? []).map((b) => b.due_now));
+  const waiting = sumMoney((balances ?? []).map((b) => b.not_yet_due));
   const bo = (backOrders ?? []).reduce((s, r) => s + r.qty_open, 0);
   const recent = (recentRaw ?? []) as unknown as RecentOrder[];
 
@@ -92,8 +92,8 @@ export default async function Overview() {
           s={`Owner ${money(m?.owner_total ?? "0")} · Partner ${money(m?.partner_total ?? "0")}`}
           href="/profit"
         />
-        <Stat k="Owed to us" v={money(sum(owedToUs))} s="Unpaid customer invoices" href="/invoices" />
-        <Stat k="Owed to stores" v={money(sum([dueNow, waiting]))} s={`${money(dueNow)} due now`} href="/store-payouts" />
+        <Stat k="Owed to us" v={money(sumMoney(owedToUs))} s="Unpaid customer invoices" href="/invoices" />
+        <Stat k="Owed to stores" v={money(sumMoney([dueNow, waiting]))} s={`${money(dueNow)} due now`} href="/store-payouts" />
       </div>
 
       <div className="split even">

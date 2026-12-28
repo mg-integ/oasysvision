@@ -65,6 +65,11 @@ Customers, stores, manufacturers, brands and frames can be marked **inactive**: 
 refused on new orders, while orders already placed carry on. A customer, store or brand can be deleted (owner and
 partner only) while no order or payment uses it; its own set-up, such as frames and store accounts, goes with it.
 
+**Ordering caps** (`/caps`, also on each store and brand page): how many pieces may be ordered from a store's account
+with a brand, per calendar month (the owner or partner can change it to week, quarter or year). A brand PO counts from
+the day it is submitted; discontinued and cancelled pieces come off. A PO that would go over is held, file included,
+until someone allows it with a note, which is kept on the PO. No cap means no limit.
+
 Roles: **owner** and **partner** (everything, including the owner/partner split, company details and roles),
 **staff** (day-to-day work), **store viewer** (read-only: its own cost, payout and paid status; screens in stage 3).
 Row-level security is on for every table; orders, invoices, profit and payments can only be written through the
