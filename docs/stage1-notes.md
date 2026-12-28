@@ -57,3 +57,21 @@ invoices and payments could only be corrected.
 - A customer payment or store payout stops the delete; it has to be deleted first, on its own.
 - Deleting a brand PO keeps the customer PO's frames; the brand PO can be created again from the customer PO.
 - Only the owner and partner can delete. Numbers are not reused, and deleted rows stay in the audit history.
+
+## Confirming POs and taking received items back (28 December 2026)
+
+Asked for by the owner:
+
+- Marking a brand PO Confirmed makes every line In stock except those already Backordered or Discontinued.
+- No brand invoice number is needed once the invoice file is uploaded.
+- Customer POs and brand POs are listed by status, in the order it happens: New, Submitted, Confirmed, Partially
+  shipped, Shipped, Closed. A customer PO is as far along as its slowest brand PO.
+- Received items can be moved back as if they never arrived. The line gets the status it had before.
+- Uploaded files open in the app.
+
+Chosen while building:
+
+- "Back order" counts only lines marked Backordered. Before, every frame still to arrive was counted.
+- Items already on a customer invoice can't be moved back until that invoice is deleted.
+- Moving items back is for the owner and partner, like deleting. When the last item of a shipment goes back, the
+  shipment and its uploaded brand invoice go too.

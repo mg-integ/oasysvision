@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import { Flash } from "@/components/flash";
 import { Badge, Empty, PageHead, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
-import { date } from "@/lib/format";
+import { date, label } from "@/lib/format";
+import { customerPoStage, groupByStage } from "@/lib/po-status";
 import { customerPoTotal } from "@/lib/po-totals";
 
 export const metadata = { title: "Customer POs" };
@@ -31,9 +33,10 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   }
   const { data } = await query;
   const rows = (data ?? []) as unknown as Row[];
+  const groups = groupByStage(rows, (r) => customerPoStage(r.brand_pos.map((b) => b.status)));
   return (
     <>
-      <PageHead title="Customer POs" sub={q ? `Orders matching “${q}”.` : "Every order, newest first, with the brand POs made from it."}>
+      <PageHead title="Customer POs" sub={q ? `Orders matching “${q}”.` : "Every order by status, with the brand POs made from it."}>
         {q && (
           <Link className="btn secondary" href="/orders">
             Show all orders
@@ -54,25 +57,34 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    <Link href={`/orders/${r.id}`}>{r.po_number}</Link>
-                  </td>
-                  <td>{r.customers?.company_name}</td>
-                  <td>{date(r.po_date)}</td>
-                  <td className="num">{customerPoTotal(r.customer_po_lines)}</td>
-                  <td>
-                    {r.brand_pos.length === 0 && <span className="badge warn">None yet</span>}
-                    <div className="po-list">
-                      {r.brand_pos.map((b) => (
-                        <div key={b.id}>
-                          <Link href={`/brand-pos/${b.id}`}>{b.our_po_number}</Link> <Badge value={b.status} />
+              {groups.map((g) => (
+                <Fragment key={g.stage}>
+                  <tr className="group">
+                    <th scope="rowgroup" colSpan={5}>
+                      {label(g.stage)} <span className="note">{g.rows.length}</span>
+                    </th>
+                  </tr>
+                  {g.rows.map((r) => (
+                    <tr key={r.id}>
+                      <td>
+                        <Link href={`/orders/${r.id}`}>{r.po_number}</Link>
+                      </td>
+                      <td>{r.customers?.company_name}</td>
+                      <td>{date(r.po_date)}</td>
+                      <td className="num">{customerPoTotal(r.customer_po_lines)}</td>
+                      <td>
+                        {r.brand_pos.length === 0 && <span className="badge warn">None yet</span>}
+                        <div className="po-list">
+                          {r.brand_pos.map((b) => (
+                            <div key={b.id}>
+                              <Link href={`/brand-pos/${b.id}`}>{b.our_po_number}</Link> <Badge value={b.status} />
+                            </div>
+                          ))}
                         </div>
-                      ))}
-                    </div>
-                  </td>
-                </tr>
+                      </td>
+                    </tr>
+                  ))}
+                </Fragment>
               ))}
             </tbody>
           </Table>

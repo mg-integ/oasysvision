@@ -44,7 +44,7 @@ export default async function ReceivingsPage({ searchParams }: PageProps<"/recei
                 <tr key={r.id}>
                   <td>
                     <Link href={`/receivings/${r.id}`}>{date(r.received_on)}</Link>
-                    <div className="note">Brand inv. {r.brand_invoice_number}</div>
+                    <div className="note">{r.brand_invoice_number ? `Brand inv. ${r.brand_invoice_number}` : "No brand invoice number"}</div>
                   </td>
                   <td>
                     <Link href={`/orders/${r.customer_po_id}`}>{r.customer_po_number}</Link>

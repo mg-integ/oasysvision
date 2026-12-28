@@ -14,10 +14,13 @@ Stack: Next.js (App Router, TypeScript) on Vercel, Supabase Postgres for data an
    remembered. One brand PO is made per brand, with our PO number (OV-PO-…).
 2. **Download each brand PO's file**: columns removed, renamed and ordered by the store's rules for that brand,
    named with our PO number. Send it and mark the PO **Submitted**.
-3. When the brand confirms, mark each line **In stock**, **Backordered** or **Discontinued**.
+3. When the brand answers, mark the lines it can't send **Backordered** or **Discontinued**, then mark the PO
+   **Confirmed**: every line not marked yet becomes **In stock**. Only lines marked Backordered count as back order.
 4. **Upload the brand's invoice** (PDF, Excel or CSV) and match it to the open PO. Scan UPCs or brand codes, or
    check lines off (Select all). Lines tie to invoice lines by UPC or product code; a line tied by hand teaches the
    app that frame's brand codes. Checked lines are **Shipped**; once every line is, the PO is **Shipped**.
+   The invoice number is needed only when no invoice file is uploaded. Until a shipment is invoiced, the owner or
+   partner can tick received items (on the brand PO or the shipment) and move them back to not received.
 5. **Invoice each shipment** (30-day terms) and record the payment; the profit is split with the store.
 
 Per frame: our cost is the brand invoice's net amount (or the price less the discount we get from the brand). The
