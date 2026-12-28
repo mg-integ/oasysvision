@@ -354,12 +354,12 @@ details[open] > summary::before { rotate: 45deg; }
 .invoice-doc .pre { white-space: pre-line; }
 .invoice-doc .doc-no { text-align: right; }
 .invoice-doc .doc-no .n { font-size: 28px; font-weight: 600; letter-spacing: -.02em; color: var(--ink); line-height: 1.2; }
-.invoice-doc .doc-meta { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; padding: 20px 0; margin: 26px 0 10px; border-block: 1px solid var(--line); }
+.invoice-doc .doc-meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding: 20px 0; margin: 26px 0 10px; border-block: 1px solid var(--line); }
 .invoice-doc .doc-meta .note { margin-bottom: 3px; }
 .invoice-doc .doc-meta .second { margin-top: 10px; }
 .invoice-doc .code { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .invoice-doc .doc-notes { margin: 20px 0 0; }
-.sheet-bar { margin-bottom: 32px; }
+.sheet-bar { display: flex; gap: 8px; margin-bottom: 32px; }
 .invoice-doc .table-wrap { margin-inline: 0; border-top: 0; }
 .invoice-doc th { background: none; }
 .invoice-doc th:first-child, .invoice-doc td:first-child { padding-left: 0; }
@@ -428,7 +428,7 @@ details[open] > summary::before { rotate: 45deg; }
   th, td { padding: 5px 8px; }
   tr, .doc-top, .doc-meta, .doc-sum, .doc-foot { break-inside: avoid; }
   h2, .card-head { break-after: avoid; }
-  .invoice-doc .doc-meta { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 12px 0; margin: 16px 0 6px; }
+  .invoice-doc .doc-meta { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 12px 0; margin: 16px 0 6px; }
   .invoice-doc .doc-no { text-align: right; }
   .invoice-doc .doc-sum { margin-top: 10px; width: 260px; }
   .invoice-doc .doc-sum > div { padding: 5px 0; }

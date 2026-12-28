@@ -111,7 +111,6 @@ const DATED_TABLES = [
   "store_rebate_share_terms",
   "customer_markup_terms",
   "partner_split_terms",
-  "sales_tax_rates",
   "discount_rules",
 ] as const;
 
@@ -243,7 +242,6 @@ export async function saveCustomer(form: FormData) {
     ship_to_state: str(form, "ship_to_state")?.toUpperCase() ?? null,
     tax_id: str(form, "tax_id"),
     resale_certificate_number: str(form, "resale_certificate_number"),
-    resale_exempt: form.get("resale_exempt") !== null,
     payment_terms_days: Number.parseInt(str(form, "payment_terms_days") ?? "30", 10),
     notes: str(form, "notes"),
   };
@@ -312,22 +310,6 @@ export async function addSplit(form: FormData) {
     back("/settings", error.message.includes("check") ? "Owner and partner must add up to 100%." : dbMessage(error));
   }
   done("/settings", "Owner and partner split added.");
-}
-
-export async function addTaxRate(form: FormData) {
-  await requireInternal();
-  const supabase = await createClient();
-  const rate = parseAmount(form.get("rate_pct"));
-  if (!rate) back("/settings", "Enter the tax rate as a number.");
-  const { error } = await supabase.from("sales_tax_rates").insert({
-    state: str(form, "state")?.toUpperCase(),
-    rate_pct: rate,
-    starts_on: str(form, "starts_on"),
-    ends_on: str(form, "ends_on"),
-    note: str(form, "note"),
-  });
-  if (error) back("/settings", dbMessage(error));
-  done("/settings", "Tax rate added.");
 }
 
 export async function setRole(form: FormData) {

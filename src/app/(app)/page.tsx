@@ -4,7 +4,7 @@ import { MonthChart, type Month } from "@/components/month-chart";
 import { Badge, CardHead, Empty, PageHead, Stat, Table } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
-import { money } from "@/lib/money";
+import { money, sum } from "@/lib/money";
 
 export const metadata = { title: "Overview" };
 
@@ -17,18 +17,6 @@ type RecentOrder = {
   customer_po_lines: { quantity: number }[];
   brand_pos: { id: string; our_po_number: string; status: string }[];
 };
-
-/** Adds decimal strings exactly, in cents, without floating point. */
-function sum(xs: string[]): string {
-  const cents = xs.reduce((acc, x) => {
-    const [w, f = ""] = x.replace("-", "").split(".");
-    const c = BigInt(w || "0") * BigInt(100) + BigInt((f + "00").slice(0, 2));
-    return acc + (x.startsWith("-") ? -c : c);
-  }, BigInt(0));
-  const neg = cents < BigInt(0);
-  const abs = neg ? -cents : cents;
-  return `${neg ? "-" : ""}${abs / BigInt(100)}.${(abs % BigInt(100)).toString().padStart(2, "0")}`;
-}
 
 /** The last six calendar months, oldest first, as date ranges. */
 function lastMonths() {
@@ -88,7 +76,7 @@ export default async function Overview() {
   const queue = [
     { n: toSend ?? 0, text: "Brand POs to send", href: "/brand-pos?status=new" },
     { n: toReceive ?? 0, text: "Brand POs to receive", href: "/receive" },
-    { n: toInvoice ?? 0, text: "Shipments to invoice", href: "/receivings" },
+    { n: toInvoice ?? 0, text: "Shipments to invoice", href: "/invoices" },
     { n: late ?? 0, text: "Invoices past due", href: "/invoices" },
     { n: bo, text: "Frames on back order", href: "/back-orders" },
   ];
