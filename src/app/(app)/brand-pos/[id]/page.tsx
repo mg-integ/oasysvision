@@ -6,26 +6,37 @@ import { Icon } from "@/components/icons";
 import { SubmitButton } from "@/components/submit-button";
 import { Badge, CardHead, Empty, PageHead, todayISO, Table } from "@/components/ui";
 import { isAdmin, requireInternal } from "@/lib/auth";
+import { pieces, type PoCap } from "@/lib/caps";
+import { capPeriod } from "@/lib/caps-data";
 import { createClient } from "@/lib/supabase/server";
 import { date } from "@/lib/format";
 import { money, pct } from "@/lib/money";
 import { lineTotals, totalText } from "@/lib/po-totals";
+import { allowOverCap } from "../../cap-actions";
 import { saveBrandPoPricing, submitBrandPo, updateStorePoNumber } from "../../flow-actions";
 import { LinesForm } from "./lines-form";
 
 export default async function BrandPoPage({ params, searchParams }: PageProps<"/brand-pos/[id]">) {
   const { id } = await params;
+  const { on } = await searchParams;
   const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
-  const [{ data: bpo }, { data: lines }, { data: receivings }] = await Promise.all([
+  // The day this PO would be ordered: today, or the date a submit was just refused for.
+  const day = typeof on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(on) ? on : todayISO();
+  const [{ data: bpo }, { data: lines }, { data: receivings }, { data: caps }, { name: periodName }] = await Promise.all([
     supabase.from("v_brand_pos").select("*").eq("id", id).single(),
     supabase.from("v_brand_po_lines").select("*").eq("brand_po_id", id).order("frame"),
     supabase.from("v_receivings").select("*").eq("brand_po_id", id).order("received_on"),
+    supabase.rpc("ov_brand_po_caps", { p_ids: [id], p_on: day }),
+    capPeriod(supabase, day),
   ]);
   if (!bpo) notFound();
   const newFlow = bpo.brand_discount_pct !== null;
   const invoiced = (receivings ?? []).some((r) => r.invoice_id);
   const open = (lines ?? []).some((l) => l.qty_back_ordered > 0);
+
+  const cap = ((caps ?? []) as PoCap[])[0];
+  const held = cap?.over_by > 0 && !cap.override_note;
 
   const totals = lineTotals(lines ?? []);
 
@@ -68,22 +79,42 @@ export default async function BrandPoPage({ params, searchParams }: PageProps<"/
           <div className={cls(sent, !sent)}>
             {step(1, sent, "Send to the brand")}
             <p className="note">
-              {bpo.submitted_on ? `Submitted ${date(bpo.submitted_on)}. ` : "Download the file, send it, then mark it submitted. "}
+              {bpo.submitted_on
+                ? `Submitted ${date(bpo.submitted_on)}. `
+                : held
+                  ? "Held because of the ordering cap. "
+                  : "Download the file, send it, then mark it submitted. "}
               Columns follow <Link href={`/stores/${bpo.store_id}`}>{bpo.store}&apos;s rules</Link>.
             </p>
-            <form action={submitBrandPo} className="btns">
-              <a className="btn secondary" href={`/brand-pos/${id}/file`}>
-                <Icon name="download" />
-                {bpo.file_name}
-              </a>
-              {!bpo.submitted_on && (
-                <>
-                  <input type="hidden" name="brand_po_id" value={id} />
-                  <input type="date" name="submitted_on" defaultValue={todayISO()} aria-label="Sent on" />
-                  <SubmitButton className={sent ? "secondary" : undefined}>Mark submitted</SubmitButton>
-                </>
-              )}
-            </form>
+            {cap && !bpo.submitted_on && (
+              <p className={cap.over_by > 0 ? "warn" : "note"}>
+                {cap.over_by > 0 && <strong>Over the cap by {pieces(cap.over_by)}. </strong>}
+                {cap.ordered} already ordered in {periodName} plus {cap.pieces} on this PO, of a cap of {cap.order_cap}.
+              </p>
+            )}
+            {cap?.override_note && <p className="note">Allowed over the cap: {cap.override_note}</p>}
+            {held && (
+              <form action={allowOverCap} className="btns">
+                <input type="hidden" name="brand_po_id" value={id} />
+                <input name="note" placeholder="Why it may go over" aria-label="Why it may go over the cap" required />
+                <SubmitButton>Allow over the cap</SubmitButton>
+              </form>
+            )}
+            {!held && (
+              <form action={submitBrandPo} className="btns">
+                <a className="btn secondary" href={`/brand-pos/${id}/file`}>
+                  <Icon name="download" />
+                  {bpo.file_name}
+                </a>
+                {!bpo.submitted_on && (
+                  <>
+                    <input type="hidden" name="brand_po_id" value={id} />
+                    <input type="date" name="submitted_on" defaultValue={day} aria-label="Sent on" />
+                    <SubmitButton className={sent ? "secondary" : undefined}>Mark submitted</SubmitButton>
+                  </>
+                )}
+              </form>
+            )}
           </div>
           <div className={cls(shippedAll, sent && !shippedAll)}>
             {step(2, shippedAll, "Receive the brand invoice")}
