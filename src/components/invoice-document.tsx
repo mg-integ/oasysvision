@@ -42,7 +42,7 @@ export type BillTo = { company_name: string; billing_address: string | null; shi
 export const isNonZero = (amount: string) => /[1-9]/.test(amount);
 
 /** The state on its own line, unless the address already ends with it ("Brooklyn, NY 11219"). */
-export const stateLine = (address: string | null, state: string) =>
+const stateLine = (address: string | null, state: string) =>
   address && new RegExp(`\\b${state}\\b(\\s+\\d{5}(-\\d{4})?)?\\s*$`).test(address) ? null : state;
 
 /** The lines above the amount due, and what that amount is called. */
@@ -51,8 +51,8 @@ export function invoiceSums(inv: InvoiceDoc, lines: InvoiceDocLine[]) {
     ["Total frames", String(lines.reduce((n, l) => n + l.quantity, 0))],
     ["Subtotal", money(inv.subtotal)],
     ["Shipping", money(inv.shipping_amount)],
-    [`Sales tax ${pct(inv.tax_rate_pct)}`, money(inv.tax_amount)],
   ];
+  if (isNonZero(inv.tax_amount)) sums.push([`Sales tax ${pct(inv.tax_rate_pct)}`, money(inv.tax_amount)]);
   const credited = isNonZero(inv.credited);
   const paid = isNonZero(inv.paid);
   // The total and the balance are the same number until something is credited or paid.

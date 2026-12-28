@@ -192,7 +192,7 @@ export async function createInvoice(form: FormData) {
     revalidatePath("/", "layout");
     back(here, `The invoice is issued, but wasn't emailed. ${sent.error}`);
   }
-  done(here, `Invoice issued and emailed to ${sent.sentTo}.`);
+  done("/invoices", `Invoice issued and emailed to ${sent.sentTo}.`);
 }
 
 export async function sendInvoice(form: FormData) {
@@ -204,7 +204,7 @@ export async function sendInvoice(form: FormData) {
     revalidatePath("/", "layout");
     back(here, `Not emailed. ${sent.error}`);
   }
-  done(here, `Invoice emailed to ${sent.sentTo}.`);
+  done("/invoices", `Invoice emailed to ${sent.sentTo}.`);
 }
 
 export async function createCreditNote(form: FormData) {

@@ -1,7 +1,7 @@
 import "server-only";
 import path from "node:path";
 import { Document, Image, Page, renderToBuffer, StyleSheet, Text, View } from "@react-pdf/renderer";
-import { invoiceSums, isNonZero, stateLine, type BillTo, type Company, type InvoiceDoc, type InvoiceDocLine } from "@/components/invoice-document";
+import { invoiceSums, isNonZero, type BillTo, type Company, type InvoiceDoc, type InvoiceDocLine } from "@/components/invoice-document";
 import { date } from "./format";
 import { money } from "./money";
 
@@ -39,7 +39,7 @@ function InvoicePdf({ inv, lines, company, billTo, notes, payUrl }: Props) {
             {/* eslint-disable-next-line jsx-a11y/alt-text -- a PDF image has no alt */}
             <Image src={LOGO} style={{ width: 150, marginBottom: 8 }} />
             <Text style={s.muted}>
-              {[company?.address, company?.phone, company?.email, company?.website].filter(Boolean).join("\n")}
+              {[company?.address, company?.email].filter(Boolean).join("\n")}
             </Text>
           </View>
           <View style={{ alignItems: "flex-end" }}>
@@ -53,10 +53,6 @@ function InvoicePdf({ inv, lines, company, billTo, notes, payUrl }: Props) {
             <Text style={s.muted}>Bill to</Text>
             <Text style={s.bold}>{billTo.company_name}</Text>
             <Text>{billTo.billing_address ?? ""}</Text>
-          </View>
-          <View style={{ flex: 1.3 }}>
-            <Text style={s.muted}>Ship to</Text>
-            <Text>{[billTo.ship_to_address, stateLine(billTo.ship_to_address, billTo.ship_to_state)].filter(Boolean).join("\n")}</Text>
           </View>
           <View style={{ flex: 1 }}>
             <Text style={s.muted}>Your PO number</Text>

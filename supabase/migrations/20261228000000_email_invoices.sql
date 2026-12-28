@@ -1,7 +1,6 @@
 -- Emailing invoices to customers from the office mailbox (owner, 25 Dec 2026).
 --   Issuing an invoice emails it to the customer, if switched on in Settings and the mailbox is connected.
---   Every try is kept here, sent or not. The invoice itself still never changes: "Emailed to customer" is worked
---   out from this list.
+--   Every try is kept here, sent or not. "Emailed to customer" is worked out from this list.
 
 alter table public.company_settings
   add column auto_email_invoices boolean not null default true;

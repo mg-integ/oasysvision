@@ -29,7 +29,7 @@ export function invoiceEmail(inv: InvoiceDoc, company: Company | null, message?:
     owed ? `Amount due: ${money(inv.balance)}\nPayment due: ${date(inv.due_date)}` : "This invoice is paid in full.",
     ...(owed && payUrl ? [`Pay online: ${payUrl}`] : []),
     "If you have any questions, just reply to this email.",
-    `Thank you,\n${[name, company?.phone].filter(Boolean).join("\n")}`,
+    `Thank you,\n${name}`,
   ];
   return {
     subject: `Invoice ${inv.invoice_number} from ${name}, PO ${inv.customer_po_number}`,
