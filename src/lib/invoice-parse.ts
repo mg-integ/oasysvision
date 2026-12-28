@@ -5,6 +5,7 @@
 import { getDocumentProxy } from "unpdf";
 import { codeKey } from "./codes";
 import { findHeader, readTable } from "./sheets";
+import { parseDate, parseTerms } from "./terms";
 
 export type InvoiceItem = {
   codes: string[]; // product codes, model codes and/or UPC
@@ -16,7 +17,16 @@ export type InvoiceItem = {
   backordered: number | null;
 };
 
-export type ParsedInvoice = { invoiceNumber: string | null; poNumber: string | null; items: InvoiceItem[]; text: string };
+/** When and how much the invoice asks to be paid, as far as it says. */
+export type InvoiceBill = { invoiceDate: string | null; terms: string | null; dueDate: string | null; total: string | null };
+
+export type ParsedInvoice = {
+  invoiceNumber: string | null;
+  poNumber: string | null;
+  bill: InvoiceBill;
+  items: InvoiceItem[];
+  text: string;
+};
 
 export type InvoiceColumns = { upc?: string | null; quantity?: string | null; price?: string | null; net?: string | null };
 
@@ -74,6 +84,47 @@ function valueUnder(lines: Line[], ...headers: string[]): string | null {
   return null;
 }
 
+/** Like valueUnder, but only takes a value that `read` accepts: after the label, to its right, or below it. */
+function labelled<T>(lines: Line[], read: (s: string) => T | null, ...labels: string[]): { text: string; value: T } | null {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  for (const label of labels) {
+    for (let i = 0; i < lines.length; i++) {
+      const cells = lines[i].cells;
+      for (let j = 0; j < cells.length; j++) {
+        const t = cells[j].s.trim();
+        const found: string[] = [];
+        if (norm(t) === norm(label)) {
+          // "Due Date | 01/02/2027" on one line, or a row of labels with the values on the next line.
+          if (cells[j + 1]) found.push(cells[j + 1].s);
+          const next = lines[i + 1]?.cells ?? [];
+          if (next.length) found.push(next.reduce((a, b) => (Math.abs(b.x - cells[j].x) < Math.abs(a.x - cells[j].x) ? b : a)).s);
+        } else if (t.toLowerCase().startsWith(label.toLowerCase()) && /^\s*[:#]/.test(t.slice(label.length))) {
+          found.push(t.slice(label.length).replace(/^[\s:#]+/, ""));
+        }
+        for (const f of found) {
+          const value = read(f);
+          if (value !== null) return { text: f.trim(), value };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/** The amount to pay: the last line that names a total and ends in an amount. */
+function printedTotal(lines: Line[]): string | null {
+  for (const re of [/amount due|balance due|total due|total amount|invoice total|grand total/i, /^total\b(?!.*(items|pieces|qty|quantity|units|discount|savings|tax))/i]) {
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const cells = lines[i].cells.map((c) => c.s.trim());
+      const last = cells[cells.length - 1];
+      if (cells.length > 1 && money.test(last) && re.test(cells.join(" ")) && !/sub\s*-?total/i.test(cells.join(" "))) return clean(last);
+    }
+  }
+  return null;
+}
+
+const TERMS_LABELS = ["Terms of Payment", "Payment Terms", "Terms", "Pay Terms", "Payment Term"];
+
 /** Exported for tests. */
 export function parsePdfLines(lines: Line[]): ParsedInvoice {
   const items: InvoiceItem[] = [];
@@ -122,6 +173,12 @@ export function parsePdfLines(lines: Line[]): ParsedInvoice {
   return {
     invoiceNumber: valueUnder(lines, "Invoice Number", "Invoice No", "Invoice #", "Order Number", "Order No"),
     poNumber: valueUnder(lines, "Purchase Order Number", "PO Number", "Customer PO", "PO #", "Your Order", "Customer Reference"),
+    bill: {
+      invoiceDate: labelled(lines, parseDate, "Invoice Date", "Date of Invoice", "Inv Date", "Date")?.value ?? null,
+      terms: labelled(lines, parseTerms, ...TERMS_LABELS)?.text ?? null,
+      dueDate: labelled(lines, parseDate, "Due Date", "Payment Due", "Payment Due Date", "Net Due Date", "Date Due")?.value ?? null,
+      total: printedTotal(lines),
+    },
     items,
     text: lines.map((l) => l.cells.map((c) => c.s).join(" ")).join("\n"),
   };
@@ -151,7 +208,25 @@ export async function parseInvoice(data: Buffer, fileName: string, cols: Invoice
       backordered: null,
     });
   }
-  return { invoiceNumber: null, poNumber: null, items, text: "" };
+  // Some brands repeat the invoice's details on every row.
+  const first = (...names: string[]) => {
+    const col = findHeader(h, ...names);
+    return (col && table.rows.map((r) => r[col]).find(Boolean)) || null;
+  };
+  const total = clean(first("Invoice Total", "Total Due", "Amount Due", "Balance Due") ?? "");
+  const terms = first(...TERMS_LABELS);
+  return {
+    invoiceNumber: first("Invoice Number", "Invoice No", "Invoice #"),
+    poNumber: null,
+    bill: {
+      invoiceDate: parseDate(first("Invoice Date", "Inv Date")),
+      terms: parseTerms(terms) ? terms : null,
+      dueDate: parseDate(first("Due Date", "Payment Due Date", "Net Due Date")),
+      total: /^\d+(\.\d+)?$/.test(total) ? total : null,
+    },
+    items,
+    text: "",
+  };
 }
 
 /** Every code-like word in a PO line: its UPC, saved brand codes and words from the customer's row. */

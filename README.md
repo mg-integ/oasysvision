@@ -18,6 +18,9 @@ Stack: Next.js (App Router, TypeScript) on Vercel, Supabase Postgres for data an
 4. **Upload the brand's invoice** (PDF, Excel or CSV) and match it to the open PO. Scan UPCs or brand codes, or
    check lines off (Select all). Lines tie to invoice lines by UPC or product code; a line tied by hand teaches the
    app that frame's brand codes. Checked lines are **Shipped**; once every line is, the PO is **Shipped**.
+   The invoice's date, payment terms and total are read too and make its bill: **Upcoming bills** lists what is due
+   and when, by brand. Split terms (Net 30, 60, 90) make one payment per date; terms that can't be read are asked
+   for. Marking a bill paid records that the brand was paid; it doesn't change what we owe the store.
 5. **Invoice each shipment** (30-day terms) and record the payment; the profit is split with the store.
 
 Per frame: our cost is the brand invoice's net amount (or the price less the discount we get from the brand). The

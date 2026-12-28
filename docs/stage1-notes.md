@@ -57,3 +57,18 @@ invoices and payments could only be corrected.
 - A customer payment or store payout stops the delete; it has to be deleted first, on its own.
 - Deleting a brand PO keeps the customer PO's frames; the brand PO can be created again from the customer PO.
 - Only the owner and partner can delete. Numbers are not reused, and deleted rows stay in the audit history.
+
+## Upcoming bills (28 December 2026)
+
+The owner asked for payment terms to be read from the brand's invoice, and a dashboard of upcoming bills like the
+one for customer invoices.
+
+- One bill per brand invoice and store account. An invoice received in several goes, or covering several POs, stays
+  one bill.
+- The store pays the brand (order flow in the brief), so a bill is on the store's account. Its cost is also part of
+  what we owe the store under Store payouts; the two are not added together anywhere.
+- The amount is the invoice's printed total, freight and tax included. Without one it is the cost of what was received.
+- A printed due date wins over the terms, except for split terms. "Prepaid" and "due on receipt" fall due on the
+  invoice date. Early-payment discounts (2% 10) are not used.
+- Invoices without readable terms use the brand's usual terms (set on the brand's page), for a person to confirm.
+- A bill marked paid has to be marked unpaid before its shipment can be deleted.

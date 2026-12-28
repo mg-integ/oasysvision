@@ -23,12 +23,13 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
   const { id } = await params;
   const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
-  const [{ data: r }, { data: linesRaw }] = await Promise.all([
+  const [{ data: r }, { data: linesRaw }, { data: rec }] = await Promise.all([
     supabase.from("v_receivings").select("*").eq("id", id).single(),
     supabase
       .from("receiving_lines")
       .select("id, quantity, list_cost::text, net_unit_cost::text, net_amount::text, brand_po_lines(frames(model, color, size, upc))")
       .eq("receiving_id", id),
+    supabase.from("receivings").select("brand_bill_id").eq("id", id).single(),
   ]);
   if (!r) notFound();
   const lines = (linesRaw ?? []) as unknown as Line[];
@@ -43,7 +44,8 @@ export default async function ReceivingPage({ params, searchParams }: PageProps<
         }
         sub={
           <>
-            {r.brand} through {r.store} · brand invoice {r.brand_invoice_number} ·{" "}
+            {r.brand} through {r.store} · brand invoice{" "}
+            {rec?.brand_bill_id ? <Link href={`/bills/${rec.brand_bill_id}`}>{r.brand_invoice_number || "bill"}</Link> : r.brand_invoice_number} ·{" "}
             <Link href={`/brand-pos/${r.brand_po_id}`}>{r.our_po_number}</Link> for{" "}
             <Link href={`/orders/${r.customer_po_id}`}>
               {r.customer} PO {r.customer_po_number}

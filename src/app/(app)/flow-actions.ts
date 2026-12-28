@@ -9,6 +9,7 @@ import { back, dbMessage, done, str } from "@/lib/actions";
 import { loadDocument, saveDocument } from "@/lib/documents";
 import { buildLines, poNumberFromFileName, savedColumnsFit, type ImportColumns } from "@/lib/import";
 import { lineLabel } from "@/lib/format";
+import { readBill } from "@/lib/bills";
 import { parseAmount } from "@/lib/money";
 import { readTable, type ColumnRule } from "@/lib/sheets";
 import { createClient } from "@/lib/supabase/server";
@@ -252,7 +253,8 @@ export async function receiveAndShip(form: FormData) {
     });
   }
   if (!lines.length) back(here, "Scan or check off at least one item.");
-  const { data, error } = await supabase.rpc("ov_receive_and_ship", {
+  if (!str(form, "invoice_date")) back(here, "Enter the date on the brand invoice.");
+  const { data, error } = await supabase.rpc("ov_receive_with_bill", {
     p_brand_po_id: id,
     p_received_on: str(form, "received_on"),
     p_brand_invoice_number: str(form, "brand_invoice_number"),
@@ -261,6 +263,7 @@ export async function receiveAndShip(form: FormData) {
     p_tracking_number: str(form, "tracking_number"),
     p_notes: str(form, "notes"),
     p_lines: lines,
+    p_bill: readBill(form, here),
   });
   if (error) back(here, dbMessage(error));
   redirect(`/receivings/${data}?ok=${encodeURIComponent("Received and marked shipped. Now invoice it.")}`);
