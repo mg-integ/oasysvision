@@ -24,6 +24,9 @@ Stack: Next.js (App Router, TypeScript) on Vercel, Supabase Postgres for data an
    for. Marking a bill paid records that the brand was paid; it doesn't change what we owe the store.
    The invoice number is needed only when no invoice file is uploaded. Until a shipment is invoiced, the owner or
    partner can tick received items (on the brand PO or the shipment) and move them back to not received.
+   Anything scanned or invoiced that **isn't on the PO** goes to a Triage PO (OV-TR-…). On **Triage** each item gets
+   a name, a label and the customer to bill; billing it makes the customer PO, brand PO and shipment behind the
+   scenes, so it lands in To invoice. An invoice for no PO at all is received the same way ("Not for any PO").
 5. **Invoice each shipment** (30-day terms) and record the payment; the profit is split with the store.
 
 Per frame: our cost is the brand invoice's net amount (or the price less the discount we get from the brand). The
