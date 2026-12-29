@@ -4,6 +4,7 @@ import { Modal } from "@/components/modal";
 import { SubmitButton } from "@/components/submit-button";
 import { CardHead, Empty, PageHead, Table } from "@/components/ui";
 import { isAdmin, requireInternal } from "@/lib/auth";
+import { emailFields, invoiceEmail, standardEmail } from "@/lib/email";
 import { label } from "@/lib/format";
 import { mailFrom, mailReady } from "@/lib/mailer";
 import { pct } from "@/lib/money";
@@ -13,6 +14,13 @@ import { createClient } from "@/lib/supabase/server";
 import { addSplit, saveCompany, saveInvoiceEmail, saveOnlinePayments, setRole } from "../record-actions";
 
 export const metadata = { title: "Settings" };
+
+// Made up, for the preview of the invoice email.
+const sampleInvoice = {
+  invoice_number: "OV-INV-1234", invoice_date: "2027-01-04", due_date: "2027-02-03", customer: "Your customer", customer_po_number: "56789",
+  subtotal: "1250.00", shipping_amount: "0.00", tax_rate_pct: "0", tax_amount: "0.00", total: "1250.00", paid: "0.00", credited: "0.00",
+  balance: "1250.00",
+};
 
 export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
   const profile = await requireInternal();
@@ -27,6 +35,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
     supabase.from("profiles").select("id, full_name, email, role").order("email"),
     supabase.from("stores").select("id, name").order("name"),
   ]);
+  const preview = invoiceEmail(sampleInvoice, company, {
+    payUrl: company?.online_payments_enabled && stripeReady() ? "#" : null,
+    logoUrl: "/brand/oasys-vision-two-color-600px.png",
+  });
   return (
     <>
       <PageHead title="Settings" sub={admin ? "Owner and partner settings." : "Only the owner or partner can change these."} />
@@ -144,11 +156,28 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
               <input type="checkbox" name="auto_email_invoices" defaultChecked={company.auto_email_invoices} disabled={!admin} />
               Email each invoice to the customer as soon as it&apos;s issued
             </label>
-            {admin && (
-              <div>
-                <SubmitButton>Save</SubmitButton>
-              </div>
-            )}
+            <label>
+              Subject
+              <input name="subject" maxLength={200} defaultValue={company.invoice_email_subject ?? standardEmail.subject} disabled={!admin} />
+            </label>
+            <label>
+              Message
+              <textarea name="message" rows={5} maxLength={4000} defaultValue={company.invoice_email_message ?? standardEmail.message} disabled={!admin} />
+            </label>
+            <label>
+              Closing
+              <textarea name="closing" rows={5} maxLength={4000} defaultValue={company.invoice_email_closing ?? standardEmail.closing} disabled={!admin} />
+            </label>
+            <p className="note">
+              These are filled in for each invoice: {emailFields.join(", ")}. The total and due date are always added, and
+              a pay button while online payments are on. Empty a box to go back to the standard wording.
+            </p>
+            <div className="actions">
+              {admin && <SubmitButton>Save</SubmitButton>}
+              <Modal secondary icon="mail" trigger="Preview saved email" title={`Subject: ${preview.subject}`}>
+                <iframe className="email-preview" title="Invoice email" sandbox="" srcDoc={preview.html} />
+              </Modal>
+            </div>
           </form>
         )}
       </div>
