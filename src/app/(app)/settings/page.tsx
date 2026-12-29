@@ -17,7 +17,7 @@ export const metadata = { title: "Settings" };
 
 // Made up, for the preview of the invoice email.
 const sampleInvoice = {
-  invoice_number: "OV-INV-1234", invoice_date: "2027-01-04", due_date: "2027-02-03", customer: "Your customer", customer_po_number: "56789",
+  invoice_number: "1234", invoice_date: "2027-01-04", due_date: "2027-02-03", customer: "Your customer", customer_po_number: "56789",
   subtotal: "1250.00", shipping_amount: "0.00", tax_rate_pct: "0", tax_amount: "0.00", total: "1250.00", paid: "0.00", credited: "0.00",
   balance: "1250.00",
 };
