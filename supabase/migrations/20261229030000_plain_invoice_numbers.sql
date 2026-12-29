@@ -1,6 +1,6 @@
--- New invoices get a plain number (1009) in place of OV-INV-1009. The count carries on, and invoices already
+-- New invoices get a plain number in place of OV-INV-1009, starting at 1109 as the owner asked. Invoices already
 -- issued keep the number they were issued with.
-update public.number_sequences set prefix = '' where name = 'invoice';
+update public.number_sequences set prefix = '', next_value = greatest(next_value, 1109), updated_at = now() where name = 'invoice';
 
 -- These messages relied on the prefix to say that the number is an invoice's. Only their wording changes, so the
 -- functions are taken as they stand instead of being copied here.
