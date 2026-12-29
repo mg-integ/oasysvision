@@ -3,9 +3,11 @@
 // Order workflow. Every step calls one database function (ov_*), which checks the caller, applies the
 // money rules and saves the terms used. Nothing here does money maths.
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireInternal } from "@/lib/auth";
 import { back, dbMessage, done, str } from "@/lib/actions";
+import { emailInvoice, emailNewInvoice } from "@/lib/invoice-email";
 import { parseAmount } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 
@@ -177,7 +179,26 @@ export async function createInvoice(form: FormData) {
     p_notes: str(form, "notes"),
   });
   if (error) back(`/receivings/${recId}`, dbMessage(error));
-  redirect(`/invoices/${data}?ok=${encodeURIComponent("Invoice issued.")}`);
+  const here = `/invoices/${data}`;
+  const sent = await emailNewInvoice(data);
+  if (!sent) done(here, "Invoice issued.");
+  if ("error" in sent) {
+    revalidatePath("/", "layout");
+    back(here, `The invoice is issued, but wasn't emailed. ${sent.error}`);
+  }
+  done("/invoices", `Invoice issued and emailed to ${sent.sentTo}.`);
+}
+
+export async function sendInvoice(form: FormData) {
+  await requireInternal();
+  const id = str(form, "invoice_id")!;
+  const here = `/invoices/${id}`;
+  const sent = await emailInvoice(id, str(form, "to"), str(form, "message"));
+  if ("error" in sent) {
+    revalidatePath("/", "layout");
+    back(here, `Not emailed. ${sent.error}`);
+  }
+  done("/invoices", `Invoice emailed to ${sent.sentTo}.`);
 }
 
 export async function updateInvoice(form: FormData) {

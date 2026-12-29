@@ -8,13 +8,14 @@ import { InvoiceDocument } from "@/components/invoice-document";
 import { Modal } from "@/components/modal";
 import { SubmitButton } from "@/components/submit-button";
 import { CopyButton } from "@/components/copy-button";
-import { Badge, CardHead, Empty, PageHead, todayISO, Table } from "@/components/ui";
+import { Badge, CardHead, Empty, InvoiceBadge, PageHead, todayISO, Table } from "@/components/ui";
 import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { invoiceTitle, loadInvoice } from "@/lib/invoice-data";
-import { date, label } from "@/lib/format";
+import { date, dateTime, label } from "@/lib/format";
+import { mailReady } from "@/lib/mailer";
 import { money, sumMoney } from "@/lib/money";
-import { createCreditNote, updateInvoice } from "../../order-actions";
+import { createCreditNote, sendInvoice, updateInvoice } from "../../order-actions";
 import { InvoiceDates } from "./invoice-dates";
 
 export async function generateMetadata({ params }: PageProps<"/invoices/[id]">): Promise<Metadata> {
@@ -29,7 +30,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
   const { inv, lines } = data;
   const canDelete = isAdmin(await requireInternal());
   const supabase = await createClient();
-  const [{ data: profit }, { data: credits }, { data: payments }, { data: coming }] = await Promise.all([
+  const [{ data: profit }, { data: credits }, { data: payments }, { data: emails }, { data: coming }] = await Promise.all([
     supabase.from("v_profit_lines").select("*").eq("invoice_id", id).order("entry_date").order("frame"),
     supabase
       .from("credit_notes")
@@ -40,6 +41,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
       .from("customer_payment_allocations")
       .select("id, payment_id, amount::text, customer_payments(received_on, method, reference)")
       .eq("invoice_id", id),
+    supabase.from("invoice_emails").select("id, sent_to, error, created_at").eq("invoice_id", id).order("created_at", { ascending: false }),
     supabase.from("online_payments").select("id, method, amount::text, created_at").eq("invoice_id", id).eq("status", "processing"),
   ]);
 
@@ -52,7 +54,7 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
         <PageHead
           back={{ href: "/invoices", label: "Invoices" }}
           title={`Invoice ${inv.invoice_number}`}
-          status={<Badge value={inv.status} />}
+          status={<InvoiceBadge status={inv.status} emailedAt={inv.emailed_at} />}
           sub={<Link href={`/orders/${inv.customer_po_id}`}>Customer PO {inv.customer_po_number}</Link>}
         >
           {canDelete && (
@@ -186,6 +188,28 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
               </form>
             </div>
           </Modal>
+          {mailReady() && (
+            <Modal secondary icon="mail" trigger={inv.emailed_at ? "Email again" : "Email to customer"} title={`Email invoice ${inv.invoice_number}`}>
+              <form action={sendInvoice} className="form">
+                <input type="hidden" name="invoice_id" value={id} />
+                <label>
+                  To
+                  <input name="to" type="email" multiple defaultValue={data.customerEmail ?? ""} required />
+                </label>
+                <label>
+                  Message (optional)
+                  <textarea
+                    name="message"
+                    placeholder={`Please find attached invoice ${inv.invoice_number} for your PO ${inv.customer_po_number}.`}
+                  />
+                </label>
+                <p className="note">The PDF is attached, and the amount and due date are included.</p>
+                <div>
+                  <SubmitButton>Send email</SubmitButton>
+                </div>
+              </form>
+            </Modal>
+          )}
           {data.payUrl && inv.status !== "paid" && <CopyButton text={data.payUrl}>Copy payment link</CopyButton>}
           <a className="btn secondary" href={`/print/invoices/${id}`}>
             <Icon name="download" />
@@ -343,6 +367,33 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
           )}
         </div>
       </div>
+
+      {!!emails?.length && (
+        <div className="card noprint">
+          <CardHead title="Emails" />
+          <Table>
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>To</th>
+                <th>Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {emails.map((e) => (
+                <tr key={e.id}>
+                  <td>{dateTime(e.created_at)}</td>
+                  <td>{e.sent_to}</td>
+                  <td>
+                    <Badge value={e.error ? "bad" : "ok"} text={e.error ? "Not sent" : "Sent"} />
+                    {e.error && <div className="note">{e.error}</div>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </div>
+      )}
     </>
   );
 }

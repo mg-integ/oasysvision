@@ -10,6 +10,7 @@ import { back, dbMessage, local, str } from "@/lib/actions";
 import { countOf, failureText, type Failure, type Noun } from "@/lib/bulk";
 import type { DeletePreview } from "@/lib/delete";
 import { lineLabel } from "@/lib/format";
+import { emailNewInvoice } from "@/lib/invoice-email";
 import { sumMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 
@@ -30,11 +31,11 @@ function chunks<T>(xs: T[], size: number): T[][] {
 }
 
 /** Back to the list, saying what changed and what didn't. */
-function finish(form: FormData, ok: string | null, failed: Failure[], noun: Noun): never {
+function finish(form: FormData, ok: string | null, failed: Failure[], noun: Noun, warning?: string): never {
   revalidatePath("/", "layout");
   const params = new URLSearchParams();
   if (ok) params.set("ok", ok);
-  const error = failureText(failed, noun);
+  const error = [failureText(failed, noun), warning].filter(Boolean).join(" ");
   if (error) params.set("error", error);
   const here = local(str(form, "here"));
   redirect(`${here}${here.includes("?") ? "&" : "?"}${params}`);
@@ -186,17 +187,28 @@ export async function createInvoices(form: FormData) {
   const supabase = await createClient();
   const failed: Failure[] = [];
   const list = targets(form);
+  let issued = 0;
+  let emailed = 0;
+  const unsent: string[] = [];
   for (const t of list) {
-    const { error } = await supabase.rpc("ov_create_invoice", {
+    const { data, error } = await supabase.rpc("ov_create_invoice", {
       p_receiving_id: t.value,
       p_invoice_date: str(form, "invoice_date"),
       p_shipping_amount: "0",
       p_notes: null,
     });
-    if (error) failed.push({ name: t.name, reason: dbMessage(error) });
+    if (error) {
+      failed.push({ name: t.name, reason: dbMessage(error) });
+      continue;
+    }
+    issued++;
+    const sent = await emailNewInvoice(data);
+    if (sent && "sentTo" in sent) emailed++;
+    else if (sent) unsent.push(`${t.name}: ${sent.error}`);
   }
-  const n = list.length - failed.length;
-  finish(form, n ? `${countOf(n, ["invoice", "invoices"])} issued.` : null, failed, SHIPMENTS);
+  const ok = issued ? `${countOf(issued, ["invoice", "invoices"])} issued${emailed ? `, ${emailed} emailed` : ""}.` : null;
+  const more = unsent.length > 3 ? ` And ${unsent.length - 3} more.` : "";
+  finish(form, ok, failed, SHIPMENTS, unsent.length ? `Issued but not emailed: ${unsent.slice(0, 3).join(" ")}${more}` : undefined);
 }
 
 // ---- Invoices --------------------------------------------------------------
