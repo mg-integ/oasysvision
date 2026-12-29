@@ -16,14 +16,14 @@ test("recipients: missing, mistyped and placeholder addresses are refused", () =
 });
 
 const inv = {
-  invoice_number: "OV-INV-1001", invoice_date: "2026-12-25", due_date: "2027-01-24", customer: "Shop", customer_po_number: "PO <7>",
+  invoice_number: "1001", invoice_date: "2026-12-25", due_date: "2027-01-24", customer: "Shop", customer_po_number: "PO <7>",
   subtotal: "100.00", shipping_amount: "0.00", tax_rate_pct: "0", tax_amount: "0.00", total: "100.00", paid: "0.00", credited: "0.00",
   balance: "1100.00",
 };
 
 test("the email states what is owed, and typed text can't become HTML", () => {
   const mail = invoiceEmail(inv, null);
-  assert.equal(mail.subject, "Invoice OV-INV-1001 from Oasys Vision, PO PO <7>");
+  assert.equal(mail.subject, "Invoice 1001 from Oasys Vision, PO PO <7>");
   assert.match(mail.text, /Due date: Jan 24, 2027\nInvoice total: \$100\.00\nBalance due: \$1,100\.00/);
   assert.match(mail.html, /PO &lt;7&gt;/);
   assert.doesNotMatch(mail.text, /Pay online/);

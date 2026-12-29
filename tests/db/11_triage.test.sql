@@ -44,7 +44,7 @@ begin
   inv := public.ov_create_invoice(r.receiving_id, '2026-12-29', 0, null);
   perform test.eq('it bills like any frame: 2 x $89.25', (select total from public.customer_invoices where id = inv), 178.50);
   perform test.eq('at what the brand charged us', (select store_cost from public.profit_lines where invoice_id = inv), 153.33);
-  perform test.raises('an invoiced item can''t go back', format('select public.ov_unbill_triage(array[%L]::uuid[])', test.triage('TR-INV', 'Wailea')), 'Already invoiced');
+  perform test.raises('an invoiced item can''t go back', format('select public.ov_unbill_triage(array[%L]::uuid[])', test.triage('TR-INV', 'Wailea')), 'Already on invoice');
 
   perform public.ov_unbill_triage(array[test.triage('TR-INV', 'Wailea 2')]);
   perform test.eq('one not invoiced yet can, and is open again', (select status from public.v_triage_lines where description = 'Wailea 2'), 'open');

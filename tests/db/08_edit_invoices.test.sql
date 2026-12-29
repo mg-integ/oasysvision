@@ -20,6 +20,7 @@ begin
   select * into i from public.customer_invoices where id = inv;
   perform test.eq('to invoice: the amount shown is what the invoice came to', t.amount::numeric, i.subtotal);
   perform test.eq('no sales tax for a customer in NY', i.tax_amount, 0.00::numeric);
+  perform test.ok('new invoices get a plain number, from 1109', i.invoice_number ~ '^[0-9]+$' and i.invoice_number::int >= 1109);
   perform test.ok('an invoiced shipment leaves the list', not exists (select 1 from public.v_to_invoice where id = rec));
 
   select il.id into i1 from public.customer_invoice_lines il join public.receiving_lines rl on rl.id = il.receiving_line_id where rl.brand_po_line_id = l1 and il.invoice_id = inv;
