@@ -13,6 +13,7 @@ import { isAdmin, requireInternal } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { invoiceTitle, loadInvoice } from "@/lib/invoice-data";
 import { date, dateTime, label } from "@/lib/format";
+import { emailMessage } from "@/lib/email";
 import { mailReady } from "@/lib/mailer";
 import { money, sumMoney } from "@/lib/money";
 import { createCreditNote, sendInvoice, updateInvoice } from "../../order-actions";
@@ -197,13 +198,10 @@ export default async function InvoicePage({ params, searchParams }: PageProps<"/
                   <input name="to" type="email" multiple defaultValue={data.customerEmail ?? ""} required />
                 </label>
                 <label>
-                  Message (optional)
-                  <textarea
-                    name="message"
-                    placeholder={`Please find attached invoice ${inv.invoice_number} for your PO ${inv.customer_po_number}.`}
-                  />
+                  Message
+                  <textarea name="message" rows={5} defaultValue={emailMessage(inv, data.company)} />
                 </label>
-                <p className="note">The PDF is attached, and the amount and due date are included.</p>
+                <p className="note">The PDF is attached, and the total, due date and closing are added. Change the standard wording in Settings.</p>
                 <div>
                   <SubmitButton>Send email</SubmitButton>
                 </div>

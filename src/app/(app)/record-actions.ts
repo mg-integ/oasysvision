@@ -5,6 +5,7 @@
 
 import { requireInternal } from "@/lib/auth";
 import { back, dbMessage, done, local, str } from "@/lib/actions";
+import { emailFields, standardEmail, unknownField } from "@/lib/email";
 import { parseAmount, parseDiscount } from "@/lib/money";
 import { parseStateCaps } from "@/lib/pay";
 import { NOUNS, type ListKind } from "@/lib/records";
@@ -300,15 +301,27 @@ export async function saveCompany(form: FormData) {
 
 export async function saveInvoiceEmail(form: FormData) {
   await requireInternal();
+  // The standard wording is kept as empty, so it can still improve with the app.
+  const wording = (name: keyof typeof standardEmail) => {
+    const text = str(form, name)?.replace(/\r\n/g, "\n") ?? null;
+    const unknown = unknownField(text);
+    if (unknown) back("/settings", `${unknown} can't be filled in. Use only ${emailFields.join(", ")}.`);
+    return text === standardEmail[name] ? null : text;
+  };
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("company_settings")
-    .update({ auto_email_invoices: form.get("auto_email_invoices") === "on" })
+    .update({
+      auto_email_invoices: form.get("auto_email_invoices") === "on",
+      invoice_email_subject: wording("subject"),
+      invoice_email_message: wording("message"),
+      invoice_email_closing: wording("closing"),
+    })
     .eq("id", str(form, "id")!)
     .select("id");
   if (error) back("/settings", dbMessage(error));
   if (!data?.length) back("/settings", "Only the owner or partner can change these.");
-  done("/settings", "Invoice email setting saved.");
+  done("/settings", "Invoice email saved.");
 }
 
 export async function saveOnlinePayments(form: FormData) {

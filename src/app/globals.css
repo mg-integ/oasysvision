@@ -465,3 +465,4 @@ details[open] > summary::before { rotate: 45deg; }
   .invoice-doc .doc-sum > div { padding: 5px 0; }
   .invoice-doc .doc-sum .due { font-size: 12pt; }
 }
+.email-preview { width: 100%; display: block; height: 65vh; border: 1px solid var(--line, #e3e5ec); border-radius: 8px; }

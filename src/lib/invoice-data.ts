@@ -1,3 +1,4 @@
+import type { EmailTemplate } from "@/lib/email";
 import { siteUrl } from "@/lib/pay";
 import { stripeReady } from "@/lib/stripe";
 import { createClient } from "@/lib/supabase/server";
@@ -21,7 +22,7 @@ export async function loadInvoice(id: string) {
   return {
     inv: inv as InvoiceDoc & Record<string, unknown> & { id: string; status: string; customer_id: string; customer_po_id: string; receiving_id: string; emailed_at: string | null },
     lines: (lines ?? []) as (InvoiceDocLine & { qty_returnable: number; creditable_amount: string; tax_amount: string })[],
-    company: company as Company | null,
+    company: company as (Company & EmailTemplate) | null,
     billTo,
     customerEmail: cust?.email ?? null,
     notes: raw.notes as string | null,
