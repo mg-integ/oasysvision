@@ -5,13 +5,12 @@ import { SubmitButton } from "@/components/submit-button";
 import { CardHead, Empty, PageHead, Table } from "@/components/ui";
 import { isAdmin, requireInternal } from "@/lib/auth";
 import { emailFields, invoiceEmail, standardEmail } from "@/lib/email";
-import { label } from "@/lib/format";
 import { mailFrom, mailReady } from "@/lib/mailer";
 import { pct } from "@/lib/money";
 import { formatStateCaps } from "@/lib/pay";
 import { stripeReady } from "@/lib/stripe";
 import { createClient } from "@/lib/supabase/server";
-import { addSplit, saveCompany, saveInvoiceEmail, saveOnlinePayments, setRole } from "../record-actions";
+import { addSplit, saveCompany, saveInvoiceEmail, saveOnlinePayments } from "../record-actions";
 
 export const metadata = { title: "Settings" };
 
@@ -26,14 +25,12 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
   const profile = await requireInternal();
   const admin = isAdmin(profile);
   const supabase = await createClient();
-  const [{ data: company }, { data: splits }, { data: people }, { data: stores }] = await Promise.all([
+  const [{ data: company }, { data: splits }] = await Promise.all([
     supabase.from("company_settings").select("*").maybeSingle(),
     supabase
       .from("partner_split_terms")
       .select("id, owner_pct::text, partner_pct::text, starts_on, ends_on, note")
       .order("starts_on", { ascending: false }),
-    supabase.from("profiles").select("id, full_name, email, role").order("email"),
-    supabase.from("stores").select("id, name").order("name"),
   ]);
   const preview = invoiceEmail(sampleInvoice, company, {
     payUrl: company?.online_payments_enabled && stripeReady() ? "#" : null,
@@ -231,61 +228,6 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
             )}
           </form>
         )}
-      </div>
-
-      <div className="card">
-        <CardHead
-          title="People"
-          note={
-            <>
-              New logins have no access until given a role. Store viewers see only their own store&apos;s cost, payout and payment status;
-              their screens open in stage 3.
-            </>
-          }
-        />
-        <Table>
-          <thead>
-            <tr>
-              <th>Person</th>
-              <th>Role</th>
-            </tr>
-          </thead>
-          <tbody>
-            {people?.map((p) => (
-              <tr key={p.id}>
-                <td>
-                  {p.full_name}
-                  <div className="note">{p.email}</div>
-                </td>
-                <td>
-                  {admin ? (
-                    <form action={setRole} className="row" style={{ flexWrap: "nowrap" }}>
-                      <input type="hidden" name="id" value={p.id} />
-                      <select name="role" aria-label="Role" defaultValue={p.role}>
-                        {["pending", "owner", "partner", "staff", "store_viewer"].map((r) => (
-                          <option key={r} value={r}>
-                            {label(r)}
-                          </option>
-                        ))}
-                      </select>
-                      <select name="store_id" aria-label="Store" defaultValue="">
-                        <option value="">(store, for store viewers)</option>
-                        {stores?.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
-                      <SubmitButton className="secondary">Save</SubmitButton>
-                    </form>
-                  ) : (
-                    label(p.role)
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
       </div>
     </>
   );
