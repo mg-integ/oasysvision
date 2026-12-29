@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { invoiceEmail, mailError, parseRecipients } from "../../src/lib/email";
+import { invoiceEmail, mailError, parseRecipients, unknownField } from "../../src/lib/email";
 
 test("recipients: several addresses, no repeats", () => {
   assert.deepEqual(parseRecipients("ap@shop.com; buyer@shop.co.uk, ap@shop.com"), { to: ["ap@shop.com", "buyer@shop.co.uk"] });
@@ -24,14 +24,32 @@ const inv = {
 test("the email states what is owed, and typed text can't become HTML", () => {
   const mail = invoiceEmail(inv, null);
   assert.equal(mail.subject, "Invoice 1001 from Oasys Vision, PO PO <7>");
-  assert.match(mail.text, /Amount due: \$1,100\.00\nPayment due: Jan 24, 2027/);
+  assert.match(mail.text, /Due date: Jan 24, 2027\nInvoice total: \$100\.00\nBalance due: \$1,100\.00/);
   assert.match(mail.html, /PO &lt;7&gt;/);
   assert.doesNotMatch(mail.text, /Pay online/);
-  assert.match(invoiceEmail(inv, null, null, "https://x.co/pay/1").text, /Pay online: https:\/\/x\.co\/pay\/1/);
-  assert.match(invoiceEmail({ ...inv, balance: "0.00" }, null).text, /paid in full/);
+  assert.match(invoiceEmail(inv, null, { payUrl: "https://x.co/pay/1" }).html, /href="https:\/\/x\.co\/pay\/1"[^>]*>Review and pay/);
+  const paid = invoiceEmail({ ...inv, balance: "0.00" }, null, { payUrl: "https://x.co/pay/1" });
+  assert.match(paid.text, /paid in full/);
+  assert.doesNotMatch(paid.html, /Review and pay/);
 });
 
 test("mail server errors read plainly", () => {
   assert.match(mailError({ code: "EAUTH", response: "535" }), /refused the sign-in/);
   assert.match(mailError({ code: "ETIMEDOUT" }), /couldn't be reached/);
+});
+
+test("the wording from Settings is filled in", () => {
+  const company = { company_name: "Oasys Vision", address: null, email: null, payment_instructions: null, logo_path: "" };
+  const mail = invoiceEmail(inv, {
+    ...company,
+    invoice_email_subject: "{Company}: {amount due} by {due date}",
+    invoice_email_message: "Hi {customer} <b>",
+    invoice_email_closing: "Bye",
+  });
+  assert.equal(mail.subject, "Oasys Vision: $1,100.00 by Jan 24, 2027");
+  assert.match(mail.text, /^Hi Shop <b>\n[^]*\nBye$/);
+  assert.match(mail.html, /Hi Shop &lt;b&gt;/);
+  assert.match(invoiceEmail(inv, { ...company, invoice_email_message: "x" }, { message: "Just this once" }).text, /^Just this once/);
+  assert.equal(unknownField("{PO Number} {total}"), "{total}");
+  assert.equal(unknownField("{po number}"), null);
 });

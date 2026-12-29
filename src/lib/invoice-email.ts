@@ -3,7 +3,11 @@ import { invoiceEmail, mailError, parseRecipients } from "./email";
 import { loadInvoice } from "./invoice-data";
 import { renderInvoicePdf } from "./invoice-pdf";
 import { mailReady, sendMail } from "./mailer";
+import { siteUrl } from "./pay";
 import { createClient } from "./supabase/server";
+
+/** Mail programs need a full address, and most can't show SVG. */
+export const emailLogo = () => `${siteUrl()}/brand/oasys-vision-two-color-600px.png`;
 
 /** Emails the customer's copy as a PDF and keeps a record of the try. Never throws: the caller tells the user. */
 export async function emailInvoice(
@@ -23,7 +27,7 @@ export async function emailInvoice(
       const info = await sendMail({
         fromName: company?.company_name ?? "Oasys Vision",
         to: parsed.to,
-        ...invoiceEmail(inv, company, message, payUrl),
+        ...invoiceEmail(inv, company, { message, payUrl, logoUrl: emailLogo() }),
         attachments: [
           { filename: `Invoice ${inv.invoice_number}.pdf`, content: await renderInvoicePdf(data), contentType: "application/pdf" },
         ],
