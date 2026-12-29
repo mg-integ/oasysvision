@@ -85,7 +85,7 @@ begin
   -- An invoiced receiving is refused, and nothing in the same request is moved.
   inv := public.ov_create_invoice(r2, '2026-12-28', 0, null);
   ids := array(select id from public.receiving_lines where receiving_id in (r1, r2));
-  perform test.raises('invoiced frames are refused, naming the invoice', format('select public.ov_undo_receiving(%L)', ids), 'Already invoiced on OV-INV');
+  perform test.raises('invoiced frames are refused, naming the invoice', format('select public.ov_undo_receiving(%L)', ids), 'Already on invoice 1');
   perform test.eq('and nothing moved', (select qty_received from public.brand_po_lines where id = peahi), 10);
   perform public.ov_delete_record('invoice', inv, public.ov_delete_preview('invoice', inv)->>'token');
 

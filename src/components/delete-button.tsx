@@ -20,7 +20,7 @@ export function DeleteButton({
 }: {
   kind: DeleteKind | RecordKind;
   id: string;
-  /** What it is called, starting with a capital: "Invoice OV-INV-1001". */
+  /** What it is called, starting with a capital: "Invoice 1001". */
   name: string;
   /** Where to go once it is gone. Left out, the page stays where it is. */
   after?: string;
