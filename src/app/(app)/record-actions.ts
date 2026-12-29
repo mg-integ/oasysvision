@@ -372,19 +372,3 @@ export async function addSplit(form: FormData) {
   }
   done("/settings", "Owner and partner split added.");
 }
-
-export async function setRole(form: FormData) {
-  await requireInternal();
-  const supabase = await createClient();
-  const { error, count } = await supabase
-    .from("profiles")
-    .update({ role: str(form, "role") }, { count: "exact" })
-    .eq("id", str(form, "id")!);
-  if (error) back("/settings", dbMessage(error));
-  if (!count) back("/settings", "Only the owner or partner can change roles.");
-  const storeId = str(form, "store_id");
-  if (str(form, "role") === "store_viewer" && storeId) {
-    await supabase.from("user_store_access").upsert({ user_id: str(form, "id"), store_id: storeId }, { onConflict: "user_id,store_id" });
-  }
-  done("/settings", "Role saved.");
-}

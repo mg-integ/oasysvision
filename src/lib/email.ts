@@ -120,6 +120,25 @@ export function invoiceEmail(
   };
 }
 
+/** The email with a person's link to set their password, when they're added or have forgotten it. */
+export function userLinkEmail({ name, addedBy, url, isNew, days }: { name: string; addedBy: string; url: string; isNew: boolean; days: number }) {
+  const intro = isNew
+    ? `${addedBy} added you to the Oasys Vision app. Choose a password to start using it.`
+    : "Here is your link to choose a new password for the Oasys Vision app.";
+  const button = isNew ? "Set your password" : "Choose a new password";
+  const end = `The link works once, for ${days === 1 ? "1 day" : `${days} days`}. If you didn't expect this email, you can ignore it.`;
+  return {
+    subject: isNew ? "Your Oasys Vision login" : "Choose a new Oasys Vision password",
+    text: [`Hello ${name},`, intro, `${button}: ${url}`, end].join("\n\n"),
+    html: `<div style="padding:24px 12px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#10162b">
+<p style="margin:0 0 14px">Hello ${escapeHtml(name)},</p>
+<p style="margin:0 0 20px">${escapeHtml(intro)}</p>
+<p style="margin:0 0 20px"><a href="${escapeHtml(url)}" style="display:inline-block;padding:13px 28px;background:#2f5bff;border-radius:6px;color:#ffffff;font-weight:bold;text-decoration:none">${button}</a></p>
+<p style="margin:0;color:#636a7c;font-size:13px">${end}</p>
+</div>`,
+  };
+}
+
 /** What a mail server's refusal means, for the person who pressed the button. */
 export function mailError(e: unknown): string {
   const err = e as { code?: string; response?: string; message?: string };

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { invoiceEmail, mailError, parseRecipients, unknownField } from "../../src/lib/email";
+import { invoiceEmail, mailError, parseRecipients, unknownField, userLinkEmail } from "../../src/lib/email";
 
 test("recipients: several addresses, no repeats", () => {
   assert.deepEqual(parseRecipients("ap@shop.com; buyer@shop.co.uk, ap@shop.com"), { to: ["ap@shop.com", "buyer@shop.co.uk"] });
@@ -52,4 +52,12 @@ test("the wording from Settings is filled in", () => {
   assert.match(invoiceEmail(inv, { ...company, invoice_email_message: "x" }, { message: "Just this once" }).text, /^Just this once/);
   assert.equal(unknownField("{PO Number} {total}"), "{total}");
   assert.equal(unknownField("{po number}"), null);
+});
+
+test("the password link email carries the link, and a name can't become HTML", () => {
+  const mail = userLinkEmail({ name: "<b>Al</b>", addedBy: "Matti", url: "https://x.co/welcome/abc", isNew: true, days: 7 });
+  assert.match(mail.text, /Matti added you[^]*https:\/\/x\.co\/welcome\/abc[^]*7 days/);
+  assert.match(mail.html, /href="https:\/\/x\.co\/welcome\/abc"/);
+  assert.match(mail.html, /&lt;b&gt;Al/);
+  assert.match(userLinkEmail({ name: "Al", addedBy: "Matti", url: "u", isNew: false, days: 1 }).text, /new password[^]*for 1 day\./);
 });

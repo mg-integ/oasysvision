@@ -87,7 +87,7 @@ Stage 1 assumptions to confirm before go-live are listed in the pull request and
 4. `npm install`, then `npm run dev`.
 5. Create the first login in **Authentication → Users**, then give it the owner role in the SQL editor:
    `update public.profiles set role = 'owner' where email = 'you@example.com';`
-   After that, the owner or partner sets roles on the **Settings** page. New logins have no access until given a role.
+   After that, the owner or partner adds people on the **Users** page.
 
 Customers, stores, manufacturers, brands and frames can be marked **inactive**: they keep their history but are
 refused on new orders, while orders already placed carry on. A customer, store or brand can be deleted (owner and
@@ -102,6 +102,11 @@ Roles: **owner** and **partner** (everything, including the owner/partner split,
 **staff** (day-to-day work), **store viewer** (read-only: its own cost, payout and paid status; screens in stage 3).
 Row-level security is on for every table; orders, invoices, profit and payments can only be written through the
 database functions.
+
+**Users** (`/users`): the owner or partner adds a person with a role. The app emails them a link (7 days, one use) to
+set their own password; "Send password link" does the same (1 day) for someone who forgot theirs. Removing access works
+at once and keeps the person's name on their past work. There is always at least one owner who can sign in. This needs
+`SUPABASE_SERVICE_ROLE_KEY` and the mailbox below.
 
 ## Emailing invoices
 
